@@ -297,7 +297,13 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .qr-code { font-weight: 700; font-size: 1.7rem; letter-spacing: 0.3em; margin: 0 0 14px 0.3em; }
 .qr-card .btn { width: 100%; }
 button.pair-code { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; letter-spacing: 0.12em; text-decoration: underline dotted; }
-/* Together, as a round button beside Settings; a dot when a grid with someone is waiting */
+/* Together: a wide, labelled button in the two players' inks, in the row at the bottom (How to
+   play is a round ? beside Settings, so the row is no taller). A dot when a grid with someone is waiting */
+.home-buttons .together-btn { flex: 1 1 auto; max-width: 200px; gap: 9px; border-color: var(--ink1); background: linear-gradient(90deg, rgba(29, 107, 95, 0.1), rgba(155, 61, 90, 0.1)); font-weight: 700; color: var(--ink); }
+.home-buttons .together-btn .together-ic { width: 26px; height: 17px; }
+.home-buttons .together-btn .together-ic i { width: 17px; height: 17px; }
+.home-buttons .how-icon { font-family: var(--head); font-size: 1.2rem; font-weight: 700; }
+@media (max-width: 359px) { .home-buttons .together-btn { gap: 6px; } .home-buttons .together-btn .together-ic { width: 22px; height: 15px; } .home-buttons .together-btn .together-ic i { width: 15px; height: 15px; } }
 .together-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; }
 .together-icon.waiting::after { content: ''; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--bg); }
 @media (max-height: 580px) {
@@ -335,3 +341,4 @@ button.pair-code { border: 0; background: none; padding: 0; font: inherit; font-
 #home .level .blurb { font-size: clamp(0.78rem, 1.65dvh, 0.98rem); }
 #home .home-cat { height: auto; flex: 0 1 clamp(54px, 11dvh, 120px); min-height: 52px; margin: clamp(2px, 0.8dvh, 10px) 0 0; }
 #home .home-note { font-size: clamp(0.85rem, 1.8dvh, 1.05rem); }
+.home-buttons .together-btn.waiting::after { top: -3px; right: 16px; width: 11px; height: 11px; }
