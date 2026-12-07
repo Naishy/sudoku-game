@@ -168,12 +168,16 @@
         <label class="tg-name">Your name <input id="tg-name" maxlength="20" autocomplete="given-name" placeholder="e.g. Heidi"></label>
         <button id="tg-resume" class="btn big tg-resume hidden"></button>
         <button id="tg-end" class="btn ghost tg-end hidden">End this grid</button>
-        <h3>Start today's grid</h3>
-        <div id="tg-levels" class="tg-levels"></div>
-        <h3>Or join one</h3>
-        <div class="tg-join">
-          <input id="tg-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="The four-letter code on the other phone">
-          <button id="tg-join" class="btn big">Join</button>
+        <button id="tg-carry" class="btn big tg-resume hidden"></button>
+        <p id="tg-carry-note" class="tg-intro hidden">Your numbers and notes come too, in your colour, and the clock carries on. Then the other phone scans the QR code. It becomes a Together grid, so it won't go to the family board.</p>
+        <div id="tg-new">
+          <h3>Start today's grid</h3>
+          <div id="tg-levels" class="tg-levels"></div>
+          <h3>Or join one</h3>
+          <div class="tg-join">
+            <input id="tg-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="The four-letter code on the other phone">
+            <button id="tg-join" class="btn big">Join</button>
+          </div>
         </div>
         <p id="tg-msg" class="tg-msg"></p>
         <button id="tg-close" class="btn ghost tg-close">Not now</button>
@@ -205,6 +209,7 @@
         <div class="col">
           <button id="m-notes" class="btn ghost">Fill in all notes</button>
           <button id="m-clear-notes" class="btn ghost">Clear all notes</button>
+          <button id="m-together" class="btn ghost hidden">Play this grid together</button>
           <button id="m-restart" class="btn ghost">Start again</button>
           <button id="m-leave" class="btn ghost hidden">Leave this grid</button>
           <button id="m-settings" class="btn ghost">Settings</button>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PairGame, pairKey, pairFromKey, disguise, isCode, newCode, cleanName, encodeHands, decodeHands } from '../public/js/pair.js';
+import { PairGame, pairKey, sharedKey, isPairKey, encodeStart, decodeStart, pairFromKey, disguise, isCode, newCode, cleanName, encodeHands, decodeHands } from '../public/js/pair.js';
 import { LEVELS, parse, countSolutions, grade, format } from '../public/js/sudoku.js';
 import { PUZZLES } from '../public/js/puzzles.js';
 import { dailyIndex } from '../public/js/days.js';
@@ -138,4 +138,49 @@ test('a Together grid is forgotten on the phone once its room would have gone (t
   assert.equal(stalePairing({ code: 'ABCD', key: 'ps1', at: now - PAIR_KEEP_MS + 60e3 }, now), false, 'just under two days');
   assert.equal(stalePairing({ code: 'ABCD', key: 'ps1', at: now - PAIR_KEEP_MS - 60e3 }, now), true, 'over two days: gone');
   assert.equal(stalePairing({ code: 'ABCD', key: 'ps1' }, now), false, 'no date yet (from before): kept, and dated on the home page');
+});
+
+test('a solo daily already started can be shared: the same grid, with its numbers, notes, clock and hints', () => {
+  const day = 40;
+  const key = sharedKey('study', day);
+  assert.ok(isPairKey(key) && isPairKey(pairKey('study', day)) && !isPairKey('t12'));
+  const f = pairFromKey(key);
+  assert.equal(f.puzzle, PUZZLES.study[dailyIndex('study', day)], 'not disguised: it carries on from where it was');
+  assert.ok(f.shared);
+  assert.ok(!pairFromKey(pairKey('study', day)).shared);
+  const givens = parse(f.puzzle);
+  const fresh = new PairGame({ key });
+  const sol = fresh.solution;
+  // the player had filled three squares (one of them wrong) and pencilled a note
+  const empty = [...givens.keys()].filter((i) => !givens[i]);
+  const values = new Int8Array(81);
+  values[empty[0]] = sol[empty[0]];
+  values[empty[1]] = sol[empty[1]];
+  values[empty[2]] = (sol[empty[2]] % 9) + 1;
+  const notes = new Int16Array(81);
+  notes[empty[3]] = (1 << 2) | (1 << 7);
+  const start = encodeStart({ values, notes, secs: 312, hints: 2 });
+  const g = new PairGame({ key, start });
+  assert.equal(g.values[empty[0]], sol[empty[0]]);
+  assert.equal(g.values[empty[2]], (sol[empty[2]] % 9) + 1, 'a wrong number comes too (Ziggy can point it out)');
+  assert.equal(g.by[empty[0]], 1, 'in the first player\'s ink');
+  assert.equal(g.by[empty[3]], 0);
+  assert.equal(g.notes[empty[3]], notes[empty[3]]);
+  assert.equal(g.secs, 312);
+  assert.equal(g.hints, 2);
+  for (let i = 0; i < 81; i++) if (givens[i]) assert.equal(g.values[i], givens[i], 'the givens are untouched');
+  assert.equal(g.join('aaaaaa1', 'Heidi').seat, 1);
+  assert.equal(g.join('bbbbbb2', 'Mel').seat, 2, 'someone else joins it part way through');
+  assert.ok(g.apply(2, { t: 'place', i: empty[4], d: sol[empty[4]] }).ok);
+  assert.equal(g.by[empty[4]], 2);
+  // and it keeps through a save
+  const back = PairGame.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));
+  assert.equal(format(back.values), format(g.values));
+  assert.equal(back.secs, 312);
+  // a start that doesn't fit is turned away, and a disguised grid never takes one
+  assert.throws(() => new PairGame({ key, start: 'nonsense' }));
+  assert.throws(() => new PairGame({ key: pairKey('study', day), start }));
+  assert.equal(decodeStart(start.slice(1), givens), null);
+  const r = decodeStart(start, givens);
+  assert.equal(r.secs, 312);
 });

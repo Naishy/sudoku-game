@@ -11,7 +11,7 @@
 
 import { decodeWork, encodeWork, mergeWorks, decodePairWork, encodePairWork, mergePairWorks } from './store.js';
 
-const KEYS = ['gw.best', 'gw.inducted', 'gw.works', 'gw.giftSeen', 'gw.device', 'gw.settings', 'gw.pairs', 'gw.name'];
+const KEYS = ['gw.best', 'gw.inducted', 'gw.works', 'gw.giftSeen', 'gw.device', 'gw.settings', 'gw.pairs', 'gw.name', 'gw.shared'];
 export const CARRY_MAX = 1800; // characters: room for the best, the settings and a month or so of works
 
 function get(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -46,6 +46,9 @@ export function merge(have, carried) {
       const list = (s) => String(s ?? '').split(',').filter(Boolean).map(decodePairWork).filter(Boolean);
       const merged = mergePairWorks(list(a), list(b)).map(encodePairWork).join(',');
       if (merged !== a) out[k] = merged; // works painted together, from both
+    } else if (k === 'gw.shared') {
+      const merged = [...new Set([...String(a ?? '').split(','), ...String(b).split(',')].filter(Boolean))].slice(-40).join(',');
+      if (merged !== a) out[k] = merged; // dailies taken into Together, from both
     } else if (k === 'gw.inducted' || k === 'gw.giftSeen') {
       if (b === '1') out[k] = '1'; // done stays done
     } else if (a === null) {

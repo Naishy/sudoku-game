@@ -37,13 +37,47 @@ const shuffle = (xs, rnd) => { const a = xs.slice(); for (let i = a.length - 1; 
  * board. Key "p" + level letter + day, e.g. "pm27".
  */
 export function pairKey(level, day) { return `p${CODE[level]}${day}`; }
+/**
+ * A solo daily someone had already started, brought into Together as it is (not
+ * disguised: it carries on from their numbers). It then goes to Together for good, so
+ * it doesn't go to the board either. Key "d" + level letter + day, e.g. "dm27".
+ */
+export function sharedKey(level, day) { return `d${CODE[level]}${day}`; }
+export const isPairKey = (key) => /^[pd][stcm]\d{1,5}$/.test(String(key));
 export function pairFromKey(key) {
-  const m = /^p([stcm])(\d{1,5})$/.exec(String(key));
+  const m = /^([pd])([stcm])(\d{1,5})$/.exec(String(key));
   if (!m) return null;
-  const level = LEVELS.find((l) => CODE[l] === m[1]);
-  const day = Number(m[2]);
-  const puzzle = disguise(PUZZLES[level][dailyIndex(level, day)], `${key}:together`);
-  return { key, level, day, puzzle };
+  const level = LEVELS.find((l) => CODE[l] === m[2]);
+  const day = Number(m[3]);
+  const daily = PUZZLES[level][dailyIndex(level, day)];
+  const puzzle = m[1] === 'd' ? daily : disguise(daily, `${key}:together`);
+  return { key, level, day, puzzle, shared: m[1] === 'd' };
+}
+
+/**
+ * Where a started solo grid had got to, for the room: the player's numbers (81 characters,
+ * '.' for empty), their notes (162 characters, two base-36 digits a square, as store.js
+ * keeps them), then the clock and the hints in base 36: "v…n….secs.hints".
+ */
+export function encodeStart({ values, notes, secs = 0, hints = 0 }) {
+  const v = Array.from(values, (x) => (x ? String(x) : '.')).join('');
+  const n = Array.from(notes, (x) => x.toString(36).padStart(2, '0')).join('');
+  return `${v}${n}.${Math.max(0, Math.floor(secs)).toString(36)}.${Math.max(0, hints | 0).toString(36)}`;
+}
+/** The start, checked against the givens (null if it doesn't fit them). */
+export function decodeStart(s, givens) {
+  const m = /^([1-9.]{81})([0-9a-z]{162})\.([0-9a-z]{1,6})\.([0-9a-z]{1,4})$/.exec(String(s ?? ''));
+  if (!m) return null;
+  const values = givens.slice();
+  const notes = new Int16Array(81);
+  for (let i = 0; i < 81; i++) {
+    const c = m[1][i];
+    if (!givens[i] && c !== '.') values[i] = Number(c);
+    const n = parseInt(m[2].slice(i * 2, i * 2 + 2), 36);
+    if (n > 0x3fe) return null;
+    if (!values[i]) notes[i] = n;
+  }
+  return { values, notes, secs: parseInt(m[3], 36), hints: parseInt(m[4], 36) };
 }
 
 export function disguise(puzzle, seed) {
@@ -69,7 +103,8 @@ export const decodeHands = (s) => Int8Array.from({ length: 81 }, (_, i) => (s &&
 
 /** One shared puzzle. */
 export class PairGame {
-  constructor({ key }) {
+  /** start: where a started solo grid had got to (encodeStart), only for a shared daily. */
+  constructor({ key, start = null }) {
     const f = pairFromKey(key);
     if (!f) throw new Error('bad key');
     this.key = key;
@@ -88,6 +123,16 @@ export class PairGame {
     this.secs = 0; // time on the clock, counted while anyone's connected
     this.n = 0; // goes up with every change
     this.last = null; // what just happened, for sounds and words on the other phone
+    if (start != null) {
+      const st = f.shared ? decodeStart(start, this.givens) : null;
+      if (!st) throw new Error('bad start');
+      // the numbers so far are in the first player's ink: they're the one who started it
+      this.values = st.values;
+      for (let i = 0; i < 81; i++) if (this.values[i] && !this.givens[i]) this.by[i] = 1;
+      this.notes = st.notes;
+      this.secs = st.secs;
+      this.hints = st.hints;
+    }
   }
 
   /** Take a seat (or find yours again). Two at most. */

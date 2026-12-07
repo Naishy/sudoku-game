@@ -14,7 +14,7 @@ import { GIFT, shouldShowGift, markGiftSeen, fromCard } from './gift.js';
 import { drawHeidi } from './cast.js';
 import { drawZiggy, ZIGGY_BOX } from './ziggy.js';
 import { Walker, Stroll, seatNear, napSeat } from './walk.js';
-import { INKS, pairKey, pairFromKey, newCode, isCode, cleanName } from './pair.js';
+import { INKS, pairKey, sharedKey, isPairKey, encodeStart, pairFromKey, newCode, isCode, cleanName } from './pair.js';
 import { PairLink } from './together.js';
 import qrcode from './vendor/qrcode.js';
 
@@ -90,16 +90,23 @@ function renderHome() {
   const holder = $('levels');
   holder.innerHTML = '';
   let doneToday = 0;
+  const pairDone = new Map(store.pairWorks().map((w) => [w.key, w]));
+  const shared = new Set(store.sharedDailies());
+  const pr0 = store.pairing();
   for (const level of LEVELS) {
     const info = LEVEL_INFO[level];
     const key = keyOf(level, dailyIndex(level, day));
-    const w = done.get(key);
+    // today's grid taken into Together: it's finished (or carries on) there, not alone
+    const dkey = sharedKey(level, day);
+    const pw = done.has(key) ? null : pairDone.get(dkey);
+    const w = done.get(key) || pw;
+    const together = !w && (shared.has(key) || pr0?.key === dkey);
     const p = store.progress(key);
     const b = el('button', 'level');
     let thumb;
     if (w) {
       doneToday++;
-      thumb = paintingCanvas(key, w.palette, thumbPx);
+      thumb = paintingCanvas(w.key, paletteOfWork(w), thumbPx, w);
       thumb.className = 'thumb';
     } else thumb = el('span', 'thumb blank');
     const mid = el('div');
@@ -107,9 +114,14 @@ function renderHome() {
     name.append(el('span', 'dots', '●'.repeat(info.dots) + '○'.repeat(4 - info.dots)));
     mid.append(name, el('div', 'blurb', SHORT_BLURB[level] || info.blurb));
     const status = el('div', `status${w ? ' done' : ''}`);
-    if (w) { status.textContent = 'Hung'; status.append(el('small', null, clock(w.secs))); } else if (p) { status.textContent = 'Carry on'; status.append(el('small', null, clock(p.s))); } else status.textContent = 'New';
+    if (w) { status.textContent = 'Hung'; status.append(el('small', null, pw ? 'together' : clock(w.secs))); } else if (together) { status.textContent = 'Together'; status.append(el('small', null, pr0?.key === dkey && pr0.partner ? `with ${pr0.partner}` : 'shared')); } else if (p) { status.textContent = 'Carry on'; status.append(el('small', null, clock(p.s))); } else status.textContent = 'New';
     b.append(thumb, mid, status);
-    b.onclick = () => { sound.tap(); haptics.tap(); if (w) openWork(w); else openPuzzle(key, { daily: true, day, palette }); };
+    b.onclick = () => {
+      sound.tap(); haptics.tap();
+      if (w) openWork(w);
+      else if (together) openTogether(pr0?.key === dkey ? '' : `Today's ${info.name.toLowerCase()} went to Together, so it isn't played alone now. Start another grid together?`);
+      else openPuzzle(key, { daily: true, day, palette });
+    };
     holder.append(b);
   }
   $('home-note').textContent = L.homeNote(doneToday, LEVELS.length);
@@ -126,7 +138,7 @@ function renderHome() {
 }
 
 const solutions = new Map();
-const puzzleOf = (key) => (key[0] === 'p' ? pairFromKey(key) : fromKey(key));
+const puzzleOf = (key) => (isPairKey(key) ? pairFromKey(key) : fromKey(key));
 function solutionOf(key) {
   if (!solutions.has(key)) { const f = puzzleOf(key); solutions.set(key, f ? solve(parse(f.puzzle)) : null); }
   return solutions.get(key);
@@ -774,15 +786,27 @@ function pairSend(m) {
   if (!G?.pair?.link?.send(m)) say('ziggy', 'Just a moment: reconnecting to the other phone…');
 }
 
-function openTogether(msg = '') {
+/** carry: a solo grid already started, to bring into Together as it is. */
+function openTogether(msg = '', { carry = null } = {}) {
   sound.tap();
+  // bringing a started grid: just that (starting a new one or joining another is from the front page)
+  $('tg-carry').classList.toggle('hidden', !carry);
+  $('tg-carry-note').classList.toggle('hidden', !carry);
+  $('tg-new').classList.toggle('hidden', !!carry);
+  if (carry) {
+    $('tg-carry').textContent = `Share this ${LEVEL_INFO[carry.level].name.toLowerCase()}`;
+    $('tg-carry').onclick = () => connectPair({
+      code: newCode(), key: sharedKey(carry.level, carry.day), create: true,
+      start: encodeStart({ values: carry.values.map((x, i) => (carry.givens[i] ? 0 : x)), notes: carry.notes, secs: carry.secs, hints: carry.hints }),
+    });
+  }
   const name = $('tg-name');
   name.value = store.myName() || Family?.player?.name || '';
   const pr = store.pairing();
   const resume = $('tg-resume');
-  resume.classList.toggle('hidden', !pr);
+  resume.classList.toggle('hidden', !pr || !!carry);
   const end = $('tg-end');
-  end.classList.toggle('hidden', !pr);
+  end.classList.toggle('hidden', !pr || !!carry);
   end.classList.remove('sure');
   end.textContent = 'End this grid';
   if (pr) {
@@ -829,7 +853,7 @@ const joinByCode = () => {
 $('tg-join').onclick = joinByCode;
 $('tg-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
 
-function connectPair({ code, key = null, create = false, tries = 0 }) {
+function connectPair({ code, key = null, create = false, start = null, tries = 0 }) {
   const name = cleanName($('tg-name').value);
   if (!name) { $('tg-msg').textContent = 'Pop your name in first, so the painting can say who did what.'; $('tg-name').focus(); return; }
   store.saveName(name);
@@ -838,7 +862,7 @@ function connectPair({ code, key = null, create = false, tries = 0 }) {
   leavePair();
   $('tg-msg').textContent = create ? 'Setting up the grid…' : 'Finding that grid…';
   const l = new PairLink({
-    code, key, create, id: store.pairId(), name,
+    code, key, create, start, id: store.pairId(), name,
     onState: (v) => {
       if (link !== l || !l.seat) return;
       if (G?.pair?.link === l) applyView(v); else openPair(l, v);
@@ -849,7 +873,7 @@ function connectPair({ code, key = null, create = false, tries = 0 }) {
       if (playing) { G.pair.status = st; pairTitle(); }
       if (st === 'failed') {
         link = null;
-        if (tries < 2) connectPair({ code: newCode(), key, create, tries: tries + 1 });
+        if (tries < 2) connectPair({ code: newCode(), key, create, start, tries: tries + 1 });
         else $('tg-msg').textContent = 'Couldn\'t set up a grid just now. Check the wifi and try again.';
       } else if (st === 'gone') {
         link = null;
@@ -865,7 +889,7 @@ function connectPair({ code, key = null, create = false, tries = 0 }) {
     },
   });
   link = l;
-  tel.log(create ? 'pair-create' : 'pair-join', create ? { key } : {});
+  tel.log(create ? 'pair-create' : 'pair-join', create ? { key, carried: !!start } : {});
 }
 
 /** This phone is done with its Together grid: it's forgotten here (the other phone can carry on). */
@@ -893,6 +917,11 @@ function openPair(l, v) {
     pair: { link: l, code: l.code, seat: l.seat, players: [], theirSel: -1, status: 'open', pendingId: null, lastKey: null, partner: null },
   };
   $('play-level').textContent = `${LEVEL_INFO[v.level].name}, together`;
+  // today's own grid, shared: from now on it's Together's on this phone too (never alone, for the board)
+  if (pairFromKey(v.key)?.shared) {
+    const solo = keyOf(v.level, dailyIndex(v.level, v.day));
+    if (!store.works().some((w) => w.key === solo)) { store.markShared(solo); store.clearProgress(solo); }
+  }
   store.savePairing({ code: l.code, key: v.key, partner: store.pairing()?.code === l.code ? store.pairing().partner : null }); // its two days start again
   say(null);
   $('coach-skip').classList.add('hidden');
@@ -1469,6 +1498,7 @@ $('btn-back').onclick = () => {
   show('home');
 };
 $('btn-menu').onclick = () => {
+  $('m-together').classList.toggle('hidden', !(G && G.daily && !G.pair && !G.tutorial && !G.done));
   const leave = $('m-leave');
   leave.classList.toggle('hidden', !(G?.pair && !G.done));
   leave.classList.remove('sure');
@@ -1491,6 +1521,14 @@ $('m-leave').onclick = () => {
   show('home');
 };
 $('m-close').onclick = () => $('menu').classList.add('hidden');
+// a solo grid already started: bring someone in to finish it together
+$('m-together').onclick = () => {
+  $('menu').classList.add('hidden');
+  if (!G || G.pair || G.tutorial || G.done || !G.daily) return;
+  save();
+  tel.log('pair-offer', { key: G.key, secs: G.secs, filled: G.values.filter((v, i) => v && !G.givens[i]).length });
+  openTogether('', { carry: G });
+};
 $('m-notes').onclick = () => {
   $('menu').classList.add('hidden');
   if (!G || G.done) return;

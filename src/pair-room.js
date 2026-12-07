@@ -28,7 +28,9 @@ export class PairRoom extends DurableObject {
     if (url.searchParams.get('create') === '1') {
       if (!pairFromKey(key)) return new Response('Bad puzzle', { status: 400 });
       if (this.game && this.socks.size) return new Response('Room in use', { status: 409 });
-      this.game = new PairGame({ key });
+      // a solo grid already started comes with where it had got to
+      const start = url.searchParams.get('start');
+      try { this.game = new PairGame({ key, start }); } catch { return new Response('Bad start', { status: 400 }); }
       await this.ctx.storage.put('game', this.game.toJSON());
     }
     if (!this.game) return new Response('No such room', { status: 404 });
