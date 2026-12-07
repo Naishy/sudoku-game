@@ -4,7 +4,7 @@
 
 const K = {
   progress: 'gw.progress', works: 'gw.works', best: 'gw.best', settings: 'gw.settings', inducted: 'gw.inducted',
-  pairs: 'gw.pairs', name: 'gw.name', pid: 'gw.pid', pairing: 'gw.pairing',
+  pairs: 'gw.pairs', name: 'gw.name', pid: 'gw.pid', pairing: 'gw.pairing', shared: 'gw.shared',
 };
 export const KEYS = K;
 
@@ -80,7 +80,7 @@ export function decodePairWork(s) {
   const [key, secs, hints, me, hands, a, b] = String(s).split('.');
   const w = { key, secs: parseInt(secs, 36), hints: parseInt(hints, 36), me: Number(me), hands: unpackHands(hands || ''), pair: true };
   try { w.names = [decodeURIComponent(a ?? ''), decodeURIComponent(b ?? '')]; } catch { return null; }
-  if (!/^p[stcm]\d+$/.test(key || '') || !Number.isFinite(w.secs) || !Number.isFinite(w.hints) || w.hands.length !== 81 || ![1, 2].includes(w.me)) return null;
+  if (!/^[pd][stcm]\d+$/.test(key || '') || !Number.isFinite(w.secs) || !Number.isFinite(w.hints) || w.hands.length !== 81 || ![1, 2].includes(w.me)) return null;
   w.day = Number(key.slice(2));
   return w;
 }
@@ -112,3 +112,13 @@ export const savePairing = (p) => (p ? set(K.pairing, JSON.stringify({ ...p, at:
 export const PAIR_KEEP_MS = 2 * 24 * 3600 * 1000;
 /** Whether a remembered Together grid is old enough that its room has gone. */
 export const stalePairing = (p, now = Date.now()) => !!p && Number.isFinite(p.at) && now - p.at > PAIR_KEEP_MS;
+
+// Solo dailies taken into Together (started alone, then shared, or joined on someone else's
+// phone): they're Together's now, so they're never played alone for the board. A list of
+// puzzle keys, the newest kept.
+export const sharedDailies = () => (get(K.shared) || '').split(',').filter(Boolean);
+export function markShared(key) {
+  const list = sharedDailies().filter((k) => k !== key);
+  list.push(key);
+  set(K.shared, list.slice(-40).join(','));
+}

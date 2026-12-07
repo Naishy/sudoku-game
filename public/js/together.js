@@ -5,12 +5,13 @@ const wsBase = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${locat
 
 export class PairLink {
   /**
-   * code: the room's four letters; key: the puzzle (only when creating the room);
+   * code: the room's four letters; key: the puzzle and start: where a started solo grid
+   * had got to (only when creating the room);
    * id, name: this phone. Callbacks: onState(view), onJoined(seat), onStatus('open' |
    * 'reconnecting' | 'gone' | 'full' | 'failed').
    */
-  constructor({ code, key = null, create = false, id, name, onState, onJoined, onStatus }) {
-    Object.assign(this, { code, key, create, id, name, onState, onJoined, onStatus });
+  constructor({ code, key = null, create = false, start = null, id, name, onState, onJoined, onStatus }) {
+    Object.assign(this, { code, key, create, start, id, name, onState, onJoined, onStatus });
     this.ws = null;
     this.tries = 0;
     this.everOpen = false;
@@ -27,7 +28,7 @@ export class PairLink {
     if (this.closed) return;
     const p = new URLSearchParams({ code: this.code });
     // only the very first connection creates the room; after that it's just rejoining
-    if (this.create && !this.everOpen) { p.set('create', '1'); p.set('key', this.key); }
+    if (this.create && !this.everOpen) { p.set('create', '1'); p.set('key', this.key); if (this.start) p.set('start', this.start); }
     let ws;
     try { ws = new WebSocket(`${wsBase()}?${p}`); } catch { this.retry(); return; }
     this.ws = ws;

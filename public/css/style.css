@@ -232,6 +232,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .tg-join input { text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; text-align: center; font-size: 1.2rem; }
 .tg-resume { width: 100%; margin-top: 14px; }
 .tg-end { width: 100%; margin-top: 8px; font-size: 0.85rem; }
+#tg-carry-note { margin: 10px 0 6px; color: var(--soft); }
 .tg-end.sure, #m-leave.sure { border-color: var(--ink); font-weight: 700; }
 .tg-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tg-levels button { border: 1.5px solid var(--line); background: var(--paper); border-radius: 12px; padding: 9px 10px; text-align: left; font-weight: 600; }
