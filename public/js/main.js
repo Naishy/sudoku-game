@@ -360,6 +360,13 @@ function afterChange() {
 }
 
 // --- Ziggy's hints ----------------------------------------------------------------------------
+// When Ziggy shows a hint, an empty square you'd chosen stays chosen, so the number you tap
+// next goes in (letting go of it swallowed the number). Anything else lets go, so the
+// hint's squares stand out.
+function keepEmptySel() {
+  if (G.sel >= 0 && (G.givens[G.sel] || G.values[G.sel])) G.sel = -1;
+  G.digit = 0;
+}
 function hint() {
   if (!G || G.done) return;
   if (G.tutorial?.lesson) { coachStep(G.tutorial.step); return; }
@@ -414,7 +421,7 @@ function hint() {
   const region = [...hl, ...glow, target];
   const avoid = new Set([...region, target]);
   G.pending = { stage: 1, h, hl, glow, region, avoid, target, seat: seatNear(G.values, G.notes, region, avoid, target) };
-  G.sel = -1; G.digit = 0; // so the hint's squares stand out
+  keepEmptySel(); // so the hint's squares stand out, but a square you'd chosen still takes a number
   say('ziggy', L.hintText(h), { learn: h.via?.tech || h.tech });
   tel.log('hint', { key: G.key, tech: h.tech, level: G.level });
   render();
@@ -949,7 +956,7 @@ function applyView(v, first = false) {
   document.documentElement.style.setProperty('--their', INKS[2 - P.seat]);
   // Ziggy's hint, on both phones
   if (v.pending) {
-    if (P.pendingId !== v.pending.id) { P.pendingId = v.pending.id; G.pending = pendingFrom(v.pending); G.sel = -1; G.digit = 0; sound.hint(); }
+    if (P.pendingId !== v.pending.id) { P.pendingId = v.pending.id; G.pending = pendingFrom(v.pending); keepEmptySel(); sound.hint(); }
   } else { G.pending = null; P.pendingId = null; }
   // what just happened (from either phone): sounds and words, once each
   const e = v.last;
