@@ -35,6 +35,13 @@ test('scoring: harder and faster score more, hints a little less, slow still cou
     assert.equal(scoreFor(l, par * 10), LEVEL_INFO[l].base / 2);
   }
   assert.ok(scoreFor('masterpiece', 40 * 60) > scoreFor('sketch', 3 * 60), 'a slow Masterpiece beats a quick Sketch');
+  // Pars match how the family plays (pilot, Dec 2026): with the same hints, a steady solve
+  // at a harder level beats a quick one at the level below.
+  for (const hints of [0, 2, 4]) {
+    assert.ok(scoreFor('study', 35 * 60, hints) > scoreFor('sketch', 12 * 60, hints), 'a steady Study beats a quick Sketch');
+    assert.ok(scoreFor('composition', 45 * 60, hints) > scoreFor('study', 27 * 60, hints), 'a steady Composition beats a quick Study');
+    assert.ok(scoreFor('masterpiece', 60 * 60, hints) > scoreFor('composition', 33 * 60, hints), 'a steady Masterpiece beats a quick Composition');
+  }
   assert.equal(clock(75), '1:15');
   assert.equal(clock(3725), '1:02:05');
   assert.equal(longTime(1), '1 second');

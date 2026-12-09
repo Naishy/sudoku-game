@@ -3,12 +3,13 @@ import { PUZZLES } from './puzzles.js';
 import { LEVELS } from './sudoku.js';
 
 // Four levels, named like the stages of a painting. Par is the time (minutes) a keen
-// player might take: faster scores more, slower scores less, never below half.
+// player in the family takes (set from the pilot, Dec 2026): faster scores more, slower
+// scores less, never below half.
 export const LEVEL_INFO = {
-  sketch: { name: 'Sketch', blurb: 'Gentle. Every number can be found by looking.', dots: 1, base: 100, par: 8 },
-  study: { name: 'Study', blurb: 'A little thinking: pairs and pointing.', dots: 2, base: 200, par: 12 },
-  composition: { name: 'Composition', blurb: 'Hard. Triples and X-Wings.', dots: 3, base: 350, par: 20 },
-  masterpiece: { name: 'Masterpiece', blurb: 'Fiendish. XY-Wings and swordfish.', dots: 4, base: 500, par: 30 },
+  sketch: { name: 'Sketch', blurb: 'Gentle. Every number can be found by looking.', dots: 1, base: 100, par: 12 },
+  study: { name: 'Study', blurb: 'A little thinking: pairs and pointing.', dots: 2, base: 200, par: 30 },
+  composition: { name: 'Composition', blurb: 'Hard. Triples and X-Wings.', dots: 3, base: 350, par: 45 },
+  masterpiece: { name: 'Masterpiece', blurb: 'Fiendish. XY-Wings and swordfish.', dots: 4, base: 500, par: 60 },
 };
 export { LEVELS };
 
