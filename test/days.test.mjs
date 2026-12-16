@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, LEVEL_INFO, dayNumber, dateOfDay, dailyIndex, extraIndex, keyOf, fromKey, scoreFor, clock, longTime } from '../public/js/days.js';
+import { LEVELS, LEVEL_INFO, dayNumber, dateOfDay, dailyIndex, extraIndex, keyOf, fromKey, scoreFor, helpFactor, clock, longTime } from '../public/js/days.js';
 import { PALETTES, paletteFor, titleOf } from '../public/js/painting.js';
 import { encodeWork, decodeWork, mergeWorks, encodeNotes, decodeNotes } from '../public/js/store.js';
 import { merge, encode, decode } from '../public/js/carry.js';
@@ -24,6 +24,21 @@ test('keys and extra puzzles', () => {
   const e = extraIndex('sketch', day, new Set());
   assert.notEqual(e, dailyIndex('sketch', day));
   assert.notEqual(extraIndex('sketch', day, new Set([keyOf('sketch', e)])), e);
+});
+
+test('scoring: the first four hints cost what they always did; later ones keep costing, so a grid worked by hints is worth little', () => {
+  // unchanged for up to four hints: the scores already on the board stay comparable
+  for (const [h, f] of [[0, 1], [1, 0.88], [2, 0.76], [3, 0.64], [4, 0.52]]) assert.ok(Math.abs(helpFactor(h) - f) < 1e-9, `${h} hints`);
+  assert.equal(scoreFor('masterpiece', 60 * 60, 3), 320);
+  assert.equal(scoreFor('study', 30 * 60, 1), 176);
+  // then each hint keeps costing something, down to a tenth
+  for (let h = 4; h < 10; h++) assert.ok(helpFactor(h + 1) < helpFactor(h), `hint ${h + 1} costs something`);
+  assert.equal(helpFactor(60), 0.1);
+  // tapping Hint all the way through a grid (about 50 hints in a few minutes) is worth far less than an honest slow solve
+  for (const l of LEVELS) {
+    assert.ok(scoreFor(l, 4 * 60, 50) <= LEVEL_INFO[l].base / 2 * 0.4 + 1, `${l}: hints all the way`);
+    assert.ok(scoreFor(l, 4 * 60, 50) < scoreFor(l, LEVEL_INFO[l].par * 60 * 10), `${l}: below a very slow honest solve`);
+  }
 });
 
 test('scoring: harder and faster score more, hints a little less, slow still counts', () => {

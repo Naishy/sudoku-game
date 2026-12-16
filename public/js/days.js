@@ -14,7 +14,10 @@ export const LEVEL_INFO = {
 export { LEVELS };
 
 export const CFG = {
-  HINT_COST: 0.12, // each hint takes 12% off (up to half)
+  HINT_COST: 0.12, // each of the first four hints takes 12% off (down to 52%)
+  HINT_COST_LATER: 0.06, // after that, each takes a little more off, so a whole grid worked by hints is worth little
+  HINT_FREE: 4, // the hints that cost HINT_COST
+  HINT_FLOOR: 0.1, // never less than a tenth
   MIN_FACTOR: 0.5, // slow is fine: never less than half the level's points
   MAX_FACTOR: 2, // twice as fast as par doubles them
 };
@@ -56,13 +59,23 @@ export function extraIndex(level, day, done) {
   return (dailyIndex(level, day) + 1) % n;
 }
 
+/** What's left of the points after some hints. Up to four hints cost what they always did
+ *  (12% each, so 52% at four); past that each costs 6% more, to a floor of a tenth. Before,
+ *  it stopped at half, so from the fifth hint on they were free and tapping Hint all the way
+ *  through a grid scored as well as a par solve. */
+export function helpFactor(hints = 0) {
+  const h = Math.max(0, hints);
+  const early = Math.min(h, CFG.HINT_FREE);
+  const late = Math.max(0, h - CFG.HINT_FREE);
+  return Math.max(CFG.HINT_FLOOR, 1 - CFG.HINT_COST * early - CFG.HINT_COST_LATER * late);
+}
+
 /** Points for a solve: the level's points, scaled by speed, less a bit per hint. */
 export function scoreFor(level, secs, hints = 0) {
   const info = LEVEL_INFO[level];
   const t = Math.max(30, secs);
   const speed = Math.min(CFG.MAX_FACTOR, Math.max(CFG.MIN_FACTOR, (info.par * 60) / t));
-  const help = Math.max(0.5, 1 - CFG.HINT_COST * hints);
-  return Math.round(info.base * speed * help);
+  return Math.round(info.base * speed * helpFactor(hints));
 }
 
 export function clock(secs) {

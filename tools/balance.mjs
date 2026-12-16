@@ -21,5 +21,5 @@ for (const level of LEVELS) {
   const par = LEVEL_INFO[level].par;
   const times = [0.5, 0.75, 1, 1.5, 2, 3].map((k) => Math.round(par * k));
   console.log(`  minutes   ${times.map((t) => String(t).padStart(5)).join('')}`);
-  for (const h of [0, 1, 3]) console.log(`  ${h} hint${h === 1 ? ' ' : 's'}   ${times.map((t) => String(scoreFor(level, t * 60, h)).padStart(5)).join('')}`);
+  for (const h of [0, 1, 3, 6, 12]) console.log(`  ${h} hint${h === 1 ? ' ' : 's'}   ${times.map((t) => String(scoreFor(level, t * 60, h)).padStart(5)).join('')}`);
 }
