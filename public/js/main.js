@@ -622,6 +622,7 @@ function checkDone() {
   tel.log('finish', { key: G.key, level: G.level, daily: G.daily, secs: G.secs, hints: G.hints, score, best: newBest });
   setTimeout(() => showFinish(work, { score, newBest, fresh: true }), 700);
   submitFamilyScore(score, work, newBest);
+  installTipAfterFirstRound();
 }
 
 const paletteOfWork = (w) => w.palette ?? paletteFor(w.day, dateOfDay(w.day));
@@ -1637,6 +1638,16 @@ const handoffParam = params.get('famhandoff');
 const isInstalled = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isPhone = () => isIOS() || /Android/.test(navigator.userAgent);
+
+// The tip is for someone who has seen the game and wants it on their phone, so it comes after
+// their first finished round, once, and not at all in an installed copy or on a computer.
+const TIP_KEY = 'gw.installTip';
+function installTipAfterFirstRound() {
+  try { if (localStorage.getItem(TIP_KEY) === '1') return; } catch { return; }
+  if (isInstalled() || !isPhone()) return;
+  try { localStorage.setItem(TIP_KEY, '1'); } catch { /* ignore */ }
+  setTimeout(() => { if (!$('finish').classList.contains('hidden')) installTip(() => {}); }, 2500);
+}
 function offerHandoff() {
   if (!Family?.player || isInstalled() || !isIOS()) return;
   Family.handoff?.().then((token) => { if (token) setHandoff(token); });
@@ -1670,7 +1681,9 @@ function submitFamilyScore(score, work, newBest) {
   const f = fromKey(work.key);
   Family.submit(score, { level: f.level, secs: work.secs, hints: work.hints, daily: G?.daily ?? null, day: work.day }).then((r) => {
     if (!r) return;
-    line.textContent = Family.describe(r, { best: !newBest });
+    line.textContent = `${Family.describe(r, { best: !newBest })} · see the board ›`;
+    line.style.cursor = 'pointer';
+    line.onclick = () => { tel.log('board-link'); if (Family.openBoard) Family.openBoard(); else window.open(`${Family.hub}/`, '_blank', 'noopener'); };
     line.classList.remove('hidden');
   }).catch(() => {});
 }
@@ -1695,7 +1708,7 @@ function setupGift() {
   });
   $('gift-go').addEventListener('click', () => {
     g.classList.add('hidden');
-    installTip(() => setupFamily(true));
+    setupFamily(true);
   });
   return true;
 }
