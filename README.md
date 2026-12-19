@@ -59,3 +59,6 @@ FROM event_rows WHERE game = 'grid-works' AND type = 'finish' GROUP BY level;
 ## Deploying
 
 Cloudflare Workers Builds on push to `main` (`npx wrangler deploy`). The custom domain `gridworks.tequinox.net` is in `wrangler.jsonc`.
+
+**The "pop it on your home screen" tip** comes after the first finished round (once, never in an installed copy or on a computer), not before the game, so nobody is asked to install something they haven't tried. The results line ends "see the board ›", which opens the family board signed in.
+
