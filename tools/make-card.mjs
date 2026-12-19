@@ -2,6 +2,8 @@
 //
 //   npm run card                      # QR opens the game and the present
 //   npm run card -- --family CODE     # ...and signs her in to the family scoreboard
+//   npm run card -- --link ADDRESS    # a personal link from family-games (tools/make-invites.mjs): signs them
+//                                     # in as themselves, no code and no name list. Best: use this one.
 //
 // Writes card/qr.svg, card/qr.png, card/insert.pdf and card/insert.png.
 // card/ is git-ignored: with --family the files contain the family code.
@@ -24,7 +26,8 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : null; };
 const site = (opt('url') || 'https://gridworks.tequinox.net/').replace(/\/?$/, '/');
 const family = opt('family');
-const link = `${site}?card${family ? `&family=${encodeURIComponent(family)}` : ''}`;
+const personal = opt('link'); // https://games.tequinox.net/hi/TOKEN?go=GAME, from family-games tools/make-invites.mjs
+const link = personal || `${site}?card${family ? `&family=${encodeURIComponent(family)}` : ''}`;
 
 await mkdir(out, { recursive: true });
 const qrOpts = { errorCorrectionLevel: 'M', margin: 2, color: { dark: '#26221e', light: '#ffffff' } };
