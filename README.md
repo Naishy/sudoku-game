@@ -62,3 +62,4 @@ Cloudflare Workers Builds on push to `main` (`npx wrangler deploy`). The custom 
 
 **The "pop it on your home screen" tip** comes after the first finished round (once, never in an installed copy or on a computer), not before the game, so nobody is asked to install something they haven't tried. The results line ends "see the board ›", which opens the family board signed in.
 
+**Personal card link (best):** `npm run card -- --link ADDRESS` puts a personal link from family-games (`tools/make-invites.mjs`) in the QR code. It signs them in to the family board as themselves, so there's no family code to type and no name list to pick from. Keep the link private like the family code; `card/` is git-ignored.
