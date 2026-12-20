@@ -385,7 +385,9 @@ export function grade(puzzle, maxLevel = 4) {
 /**
  * A hint for the grid as the player has it (their pencil marks aside): the next number
  * a person could place, found the easiest way, and the hardest technique it took to
- * get there. Returns { place: [square, digit], tech, unit, digit, cells } or null.
+ * get there. Returns { place: [square, digit], tech, unit, digit, cells } or null. When a
+ * harder trick came first, `via` is that step (with `notes`, its squares' notes then) and
+ * `last` is how the number itself is found (hiddenSingle or nakedSingle).
  */
 export function nextPlacement(g0) {
   const g = g0.slice();
@@ -396,9 +398,10 @@ export function nextPlacement(g0) {
     if (!s) return null;
     if (s.place) {
       if (!hardest || TECHNIQUES[s.tech].level >= TECHNIQUES[hardest.tech].level) return s;
-      return { ...s, tech: hardest.tech, via: hardest };
+      return { ...s, tech: hardest.tech, via: hardest, last: s.tech };
     }
-    if (!hardest || TECHNIQUES[s.tech].level > TECHNIQUES[hardest.tech].level) hardest = s;
+    // keep the notes the trick's squares had, so the hint can say which numbers it's about
+    if (!hardest || TECHNIQUES[s.tech].level > TECHNIQUES[hardest.tech].level) hardest = { ...s, notes: (s.cells || []).map((i) => cand[i]) };
     apply(g, cand, s);
   }
   return null;

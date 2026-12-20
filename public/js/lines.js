@@ -2,7 +2,7 @@
 // by the part of the grid to look at; the words describe what Ziggy's doing. Friendly and
 // matter-of-fact: where to look, never "you got it wrong". Heidi, the gallerist, has the
 // last word on each finished work.
-import { rowOf, colOf } from './sudoku.js';
+import { rowOf, colOf, boxOf, digitsOf } from './sudoku.js';
 
 const BOX = ['top-left', 'top-middle', 'top-right', 'middle-left', 'centre', 'middle-right', 'bottom-left', 'bottom-middle', 'bottom-right'];
 export function unitWords(u) {
@@ -13,27 +13,82 @@ export function unitWords(u) {
 const where = (i) => `row ${rowOf(i) + 1}, column ${colOf(i) + 1}`;
 const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
 
-// what each harder technique means, in a sentence
 // how each technique is named in a sentence
 export const PHRASE = {
   pointing: 'a pointing pair', claiming: 'a box-and-line', nakedPair: 'a pair', hiddenPair: 'a hidden pair',
   nakedTriple: 'a triple', hiddenTriple: 'a hidden triple', xWing: 'an X-Wing', nakedQuad: 'a quad', hiddenQuad: 'a hidden quad',
   xyWing: 'an XY-Wing', swordfish: 'a swordfish', xyzWing: 'an XYZ-Wing',
 };
+
+const and = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const or = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
+const LINE = (cells) => (cells.every((i) => rowOf(i) === rowOf(cells[0])) ? `row ${rowOf(cells[0]) + 1}` : `column ${colOf(cells[0]) + 1}`);
+const boxWords = (i) => `the ${BOX[boxOf(i)]} box`;
+const COUNT = ['', 'one', 'two', 'three', 'four'];
+const uniq = (xs) => [...new Set(xs)].sort((a, b) => a - b);
+/** "rows 2 and 7", "columns 3, 5 and 8" */
+const linesWords = (kind, ns) => `${kind}${ns.length > 1 ? 's' : ''} ${and(ns.map((n) => n + 1))}`;
+const unionDigits = (masks) => digitsOf(masks.reduce((m, x) => m | x, 0));
+
+/** "a 5", "an 8", "a 3 or 7", "an 8 or 9" */
+const a = (ds) => { const xs = [].concat(ds); return `${xs[0] === 8 ? 'an' : 'a'} ${or(xs)}`; };
+
+// What the gold squares show, and what that rules out, in plain words: no "the 5s" for
+// numbers that aren't on the grid yet, and always which row, column or box. Each falls
+// back to a general sentence if the step came without its notes.
 const EXPLAIN = {
-  pointing: (s) => `the ${s.digit}s in ${unitWords(s.unit)} sit in one line, so that line has no other ${s.digit}`,
-  claiming: (s) => `the ${s.digit}s in ${unitWords(s.unit)} all fall in one box, so the rest of that box can't have one`,
-  nakedPair: () => 'two squares share the same two numbers, so their neighbours can\'t have them',
-  hiddenPair: () => 'two numbers fit only the same two squares, so those squares are nothing else',
-  nakedTriple: () => 'three squares share three numbers, so their neighbours can\'t have them',
-  hiddenTriple: () => 'three numbers fit only the same three squares',
-  xWing: (s) => `the ${s.digit}s make a rectangle, which rules out other ${s.digit}s in its lines`,
-  nakedQuad: () => 'four squares share four numbers between them',
-  hiddenQuad: () => 'four numbers fit only the same four squares',
-  xyWing: (s) => `three two-number squares make a wing, ruling out the ${s.digit} where both tips can see`,
-  swordfish: (s) => `the ${s.digit}s line up across three rows and three columns`,
-  xyzWing: (s) => `three squares together rule out the ${s.digit} where all of them can see`,
+  pointing: (s) => {
+    const line = LINE(s.cells);
+    return `in ${unitWords(s.unit)}, the ${s.digit} can only go in the gold squares, all in ${line}. So the rest of ${line} can't be ${a(s.digit)}.`;
+  },
+  claiming: (s) => `in ${unitWords(s.unit)}, the ${s.digit} can only go in the gold squares, all in ${boxWords(s.cells[0])}. So the rest of that box can't be ${a(s.digit)}.`,
+  nakedPair: (s) => naked(s),
+  nakedTriple: (s) => naked(s),
+  nakedQuad: (s) => naked(s),
+  hiddenPair: (s) => hidden(s),
+  hiddenTriple: (s) => hidden(s),
+  hiddenQuad: (s) => hidden(s),
+  xWing: (s) => fish(s),
+  swordfish: (s) => fish(s),
+  xyWing: (s) => {
+    if (!s.notes) return `one of the gold squares at the ends has to be the ${s.digit}, so any square that sees both can't be ${a(s.digit)}.`;
+    const [pv, w1, w2] = s.notes.map(digitsOf);
+    return `the gold square at ${where(s.cells[0])} is ${or(pv)}. The other gold squares are ${or(w1)}, and ${or(w2)}, so one of them is the ${s.digit}. Any square that sees both can't be ${a(s.digit)}.`;
+  },
+  xyzWing: (s) => {
+    if (!s.notes) return `one of the three gold squares has to be the ${s.digit}, so any square that sees all three can't be ${a(s.digit)}.`;
+    const [pv, w1, w2] = s.notes.map(digitsOf);
+    return `the gold square at ${where(s.cells[0])} is ${or(pv)}. The others are ${or(w1)}, and ${or(w2)}, so one of the three is the ${s.digit}. Any square that sees all three can't be ${a(s.digit)}.`;
+  },
 };
+
+function naked(s) {
+  const n = COUNT[s.cells.length];
+  const u = unitWords(s.unit);
+  if (!s.notes) return `the ${n} gold squares in ${u} share just ${n} numbers between them, so the rest of ${u} can't have those numbers.`;
+  const ds = unionDigits(s.notes);
+  if (ds.length === 2) return `the two gold squares in ${u} can only be ${or(ds)}, one each. So the rest of ${u} can't be ${a(ds)}.`;
+  return `between them, the ${n} gold squares in ${u} can only be ${or(ds)}. So the rest of ${u} can't be ${a(ds)}.`;
+}
+
+function hidden(s) {
+  const n = COUNT[s.cells.length];
+  const u = unitWords(s.unit);
+  if (!s.notes) return `in ${u}, ${n} numbers can only go in the ${n} gold squares. So those squares can't be anything else.`;
+  // the numbers kept are the ones the step doesn't take out of these squares
+  const gone = (s.elim || []).reduce((m, [, x]) => m | x, 0);
+  const ds = digitsOf(s.notes.reduce((m, x) => m | x, 0) & ~gone);
+  return `in ${u}, the ${and(ds)} can only go in the gold squares. So those squares can't be anything else.`;
+}
+
+function fish(s) {
+  const rows = uniq(s.cells.map(rowOf));
+  const cols = uniq(s.cells.map(colOf));
+  // the lines it's found in, and the lines it rules out along (an X-Wing works either way round)
+  const byCols = (s.elim || []).some(([i]) => rows.includes(rowOf(i)));
+  const [base, cover] = byCols ? [linesWords('column', cols), linesWords('row', rows)] : [linesWords('row', rows), linesWords('column', cols)];
+  return `in ${base}, the ${s.digit} can only go in the gold squares, which line up in ${cover}. So the rest of ${cover} can't be ${a(s.digit)}.`;
+}
 
 /** Ziggy's first hint: where to look, not the answer. */
 export function hintText(h) {
@@ -51,9 +106,14 @@ export function hintText(h) {
     ]);
   }
   const via = h.via || h;
-  const name = PHRASE[via.tech] || 'a clever trick';
+  let name = PHRASE[via.tech] || 'a clever trick';
+  if (via.tech === 'pointing' && via.cells?.length === 3) name = 'a pointing triple';
   const why = EXPLAIN[via.tech]?.(via);
-  return `Ziggy's found ${name}: ${why}. Then look at the glowing square.`;
+  // how that gets you to the glowing square
+  const then = h.last === 'hiddenSingle' && h.unit != null
+    ? `Now the ${d} has only one place in ${unitWords(h.unit)}: the glowing square.`
+    : h.last === 'nakedSingle' ? 'Now only one number fits the glowing square.' : 'Then look at the glowing square.';
+  return `Ziggy's found ${name}${why ? `: ${why}` : '.'} ${then}`;
 }
 
 /** Tap again: he fills it in. */
@@ -160,13 +220,13 @@ export const TEACH = {
   },
   pointing: {
     name: 'Pointing',
-    look: 'In one box, find a number whose possible squares all sit in a single row (or column).',
-    why: 'The box needs that number, so it must go in that line, inside this box. So the rest of the line, outside the box, can\'t have it: take it out of their notes.',
+    look: 'In one box, find a number that can only go in squares that are all in the same row (or all in the same column).',
+    why: 'The box has to have that number in one of those squares, so that row\'s number is inside this box. So the rest of the row, outside the box, can\'t have it: take it out of their notes.',
   },
   claiming: {
     name: 'Box and line',
-    look: 'Pointing the other way round: in one row (or column), find a number whose possible squares all fall in the same box.',
-    why: 'The line needs that number, so it\'s in that box, on this line. So the rest of the box can\'t have it.',
+    look: 'Pointing the other way round: in one row (or column), find a number that can only go in squares that are all in the same box.',
+    why: 'The row has to have that number in one of those squares, so that box\'s number is on this row. So the rest of the box can\'t have it.',
   },
   nakedPair: {
     name: 'Pair',
@@ -214,9 +274,6 @@ export const TEACH = {
     why: 'Whatever the pivot turns out to be, one of the three squares is Z. So a square that sees all three can\'t be Z.',
   },
 };
-
-const LINE = (cells) => (cells.every((i) => rowOf(i) === rowOf(cells[0])) ? `row ${rowOf(cells[0]) + 1}` : `column ${colOf(cells[0]) + 1}`);
-const and = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** What the worked example shows, in a sentence. `digits` lists a mask's numbers. */
 export function exampleText(tech, s, digits) {
