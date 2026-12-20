@@ -282,6 +282,7 @@ function input(d) {
     if (i >= 0) G.sel = -1;
     haptics.tap();
     render();
+    coachEvent('nosquare', d); // in a guide or lesson, Ziggy says to tap the square first
     return;
   }
   if (G.pair) {
@@ -1330,7 +1331,13 @@ function lessonSteps(t, ex, g, cand) {
       }
       next({ hl, glows: proof, digit: s.digit ?? 0, text: look });
       // why, kept short enough for Ziggy's bubble (the page has the full story)
-      const WHY = { nakedQuad: 'Those four numbers fill those four squares, so the rest of the line or box can\'t have them.' };
+      const line = lineWords(proof);
+      const aD = `${s.digit === 8 ? 'an' : 'a'} ${s.digit}`;
+      const WHY = {
+        nakedQuad: 'Those four numbers fill those four squares, so the rest of the line or box can\'t have them.',
+        pointing: `The box needs ${aD}, and it has to be one of these squares. So ${line}'s ${s.digit} is in this box, and the rest of ${line} can't be ${aD}.`,
+        claiming: `${u.charAt(0).toUpperCase() + u.slice(1)} needs ${aD}, and it has to be one of these squares. So this box's ${s.digit} is here too, and the rest of the box can't be ${aD}.`,
+      };
       next({ hl, glows: proof, digit: s.digit ?? 0, text: WHY[t] || T.why });
     }
     const where = elims.map(([i]) => i);
@@ -1338,7 +1345,7 @@ function lessonSteps(t, ex, g, cand) {
     steps.push({
       glows: where, digit: 0, glowTool: G?.notesMode ? null : 't-notes',
       text: `Your turn: the ${andList(gone)} can't go in ${one ? 'the glowing square' : 'the glowing squares'}. Turn on Notes, tap ${one ? 'it' : 'each one'}, then tap ${andList(gone)} to take ${gone.length > 1 || !one ? 'them' : 'it'} out.`,
-      done: () => elims.every(([i, m]) => !(G.notes[i] & m)),
+      done: (e) => e === 'note' && elims.every(([i, m]) => !(G.notes[i] & m)),
     });
   }
   steps.push({ next: 'Back to Techniques', done: (e) => e === 'next', text: s.place ? `That's it: ${what}. Lovely!` : `That's ${what}: one less note to worry about. Lovely!` });
@@ -1377,6 +1384,10 @@ function startLesson(t) {
       if (e === 'place' && placeAt < 0) {
         takeBack();
         say('ziggy', 'Turn on Notes first: this time you\'re taking a note out, not putting a number in.', { coach: true });
+        return true;
+      }
+      if (e === 'nosquare') {
+        if (step.glows?.length) say('ziggy', `First tap ${step.glows.length > 1 ? 'a' : 'the'} glowing square, then ${i}.`, { coach: true });
         return true;
       }
       if (e === 'erase') {
@@ -1439,7 +1450,9 @@ function coachStep(n) {
   t.hl = s.hl || [];
   t.glowTool = s.glowTool || null;
   if (s.digit != null) G.digit = s.digit;
-  if (s.glows || s.hl) G.sel = -1;
+  // let go of a chosen square so the glow stands out, unless it's one of the glowing ones
+  // (letting go of that silently meant the next number tapped did nothing)
+  if ((s.glows || s.hl) && !t.glows.includes(G.sel)) G.sel = -1;
   // Ziggy sits beside what to look at, never on it
   const region = t.glows.length ? t.glows : t.hl;
   t.seat = region.length ? seatNear(G.values, G.notes, region, new Set([...t.glows, ...t.hl, ...(t.keepClear || [])]), region[0]) : -1;
