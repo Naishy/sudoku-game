@@ -11,7 +11,7 @@ export const GIFT = {
     'Every grid you finish becomes a painting, in the day\'s colours. Ziggy\'s on hand if you get stuck. By next Christmas you\'ll have a whole exhibition.',
     'Mel\'s doing them too, so the family board will show who\'s quickest. No pressure, darl. ❤️',
   ],
-  signature: 'Love from Tim & Mel',
+  signature: 'Love from Tim, Mel, Faith & Blake',
 };
 
 const SEEN_KEY = 'gw.giftSeen';

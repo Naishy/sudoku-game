@@ -70,7 +70,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8">
   <div class="url">${esc(site.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</div>
   ${family ? `<div class="code">Family scoreboard code: <b>${esc(family)}</b></div>` : ''}
   <div class="spacer"></div>
-  <div class="from">Happy Christmas! Love from Tim &amp; Mel</div>
+  <div class="from" style="text-align:center">Happy Christmas!<br>Love from Tim, Mel, Faith &amp; Blake</div>
   <div class="band"></div>
 <script type="module">
   import { drawHeidi } from './js/cast.js';
