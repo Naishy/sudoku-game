@@ -427,53 +427,113 @@ function asSeen(g, cand, s) {
 }
 
 /**
+ * Why a number goes where it does, for a hint's last page: `cells` are the numbers on the
+ * grid that show it. For "only one number fits", `parts` says which numbers its row, column
+ * and box have, and `crossed` which were ruled out by a trick. For "only one place",
+ * `crossed` says if a trick ruled out any of the other squares, `only` that there are none.
+ */
+function because(g, cand, s) {
+  const [t, d] = s.place;
+  const plain = candidates(g);
+  if (s.tech === 'nakedSingle') {
+    const found = new Set();
+    const cells = [];
+    const parts = [];
+    for (const u of unitsOf(t)) {
+      const ds = [];
+      for (const i of UNITS[u]) if (g[i] && !found.has(g[i])) { found.add(g[i]); cells.push(i); ds.push(g[i]); }
+      if (ds.length) parts.push([u, ds.sort((a, b) => a - b)]);
+    }
+    return { cells, parts, crossed: digitsOf(plain[t] & ~cand[t]) };
+  }
+  const others = UNITS[s.unit].filter((i) => !g[i] && i !== t);
+  let left = others.filter((i) => !(plain[i] & bit(d)));
+  const crossed = left.length < others.length;
+  // as few of the numbers on the grid as will do
+  const cells = [];
+  while (left.length) {
+    let best = -1, most = 0;
+    for (let i = 0; i < 81; i++) if (g[i] === d) { const n = left.filter((j) => sees(i, j)).length; if (n > most) { most = n; best = i; } }
+    cells.push(best);
+    left = left.filter((j) => !sees(best, j));
+  }
+  return { cells, crossed, only: !others.length };
+}
+
+/**
  * A hint for the grid as the player has it (their pencil marks aside). Returns
  * { place: [square, digit], tech, unit, digit, cells } or null. If a number can't go
  * straight in, it's the easiest trick that gives one directly, never from a harder level
  * than the grid needs: `via` is that trick (with
  * `notes`, its squares' notes) and `last` is how the number is then found (hiddenSingle
- * or nakedSingle). Now and then it takes several tricks: `via` is the first and `steps`
- * how many. Either way `via` can be seen from the grid itself, and it's really needed.
+ * or nakedSingle). Sometimes it takes several tricks: `chain` is all of them in order
+ * (`via` is the first, `steps` how many). Each can be seen on the grid once what the ones
+ * before it rule out is crossed off, and each is really needed. A hint has `pages`: one for
+ * each trick (or, with none, where to look), then `why` the number goes there.
  */
 export function nextPlacement(g0) {
   const g = g0.slice();
   const cand = candidates(g);
   const now = findPlace(g, cand);
-  if (now) return now;
-  const hint = (place, via, steps) => ({ ...place, tech: via.tech, via, last: place.tech, steps });
+  if (now) return { ...now, last: now.tech, why: because(g, cand, now), pages: 2 };
+  const hint = (place, chain) => ({
+    ...place, tech: chain[0].tech, via: chain[0], chain, last: place.tech, steps: chain.length,
+    why: because(g, chain.reduce(ruleOut, cand), place), pages: chain.length + 1,
+  });
   for (let level = 2; level <= 4; level++) {
     // one trick
     const first = [...tricks(g, cand, level)];
     for (const s of first) {
       const place = findPlace(g, ruleOut(cand, s));
-      if (place) return hint(place, s, 1);
+      if (place) return hint(place, [s]);
     }
     // two
     for (const s of first) {
       const c = ruleOut(cand, s);
       for (const s2 of tricks(g, c, level)) {
         const place = findPlace(g, ruleOut(c, s2));
-        if (place) return hint(place, s, 2);
+        if (place) return hint(place, [s, s2]);
       }
     }
-    // more: solve on until a number turns up, then drop the ones it didn't need
-    let chain = [];
-    let c = cand;
-    while (c && !findPlace(g, c)) {
-      const s = tricks(g, c, level).next().value;
-      if (s) chain.push(s);
-      c = s && ruleOut(c, s);
+    // more: solve on until a number turns up, then drop the ones it didn't need. Try it
+    // from a few different starts, and keep the shortest.
+    let best = null;
+    for (const start of first.slice(0, 4)) {
+      const chain = [start];
+      let c = ruleOut(cand, start);
+      while (c && !findPlace(g, c)) {
+        const s = tricks(g, c, level).next().value;
+        if (s) chain.push(s);
+        c = s && ruleOut(c, s);
+      }
+      if (!c) break; // needs something harder
+      let found = leadsTo(g, chain);
+      for (let k = found.steps.length - 1; k >= 0 && found.steps.length > 1; k--) {
+        found = leadsTo(g, found.steps.filter((_, j) => j !== k)) || found;
+      }
+      if (!best || found.steps.length < best.steps.length) best = found;
+      if (best.steps.length <= 3) break;
     }
-    if (!c) continue; // needs something harder
-    let found = leadsTo(g, chain);
-    for (const s of chain.slice().reverse()) {
-      const fewer = chain.filter((x) => x !== s);
-      const f = leadsTo(g, fewer);
-      if (f) { chain = fewer; found = f; }
-    }
-    return hint(found.place, found.steps[0], chain.length);
+    if (best) return hint(best.place, best.steps);
   }
   return null;
+}
+
+/**
+ * What a hint shows on the grid at one of its pages: `hl` the squares that prove it,
+ * `glow` the square to fill in, `marks` the numbers each of those squares is about, and
+ * `gone` the numbers ruled out so far. The last two are [square, mask] lists.
+ */
+export function hintView(h, page = 0) {
+  const last = page >= h.pages - 1;
+  const gone = new Map();
+  for (const s of (h.chain || []).slice(0, page + 1)) for (const [i, m] of s.elim) gone.set(i, (gone.get(i) || 0) | m);
+  const view = { hl: [], glow: [], marks: [], gone: [...gone], last };
+  if (last) return { ...view, hl: h.why.cells, glow: [h.place[0]] };
+  if (!h.chain) return h.tech === 'hiddenSingle' ? { ...view, hl: UNITS[h.unit] } : { ...view, glow: [h.place[0]] };
+  const via = h.chain[page];
+  const oneDigit = ['pointing', 'claiming', 'xWing', 'swordfish'].includes(via.tech);
+  return { ...view, hl: via.cells, marks: via.cells.map((i, k) => [i, oneDigit ? bit(via.digit) : via.notes[k]]) };
 }
 
 export const describeUnit = (u) => `${unitName(u)} ${u < 18 ? (u % 9) + 1 : ''}`.trim();

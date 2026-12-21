@@ -1,6 +1,6 @@
 // Offline play + auto-update. Serve from cache, refresh in the background.
 // Bump VERSION on every deploy: that's what tells installed copies there's a new version.
-const VERSION = 'v36'; // keep in step with VERSION in js/telemetry.js
+const VERSION = 'v37'; // keep in step with VERSION in js/telemetry.js
 const CACHE = `gridworks-${VERSION}`;
 const ASSETS = [
   './',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/painting.js',
   './js/store.js',
   './js/lines.js',
+  './js/prove.js',
   './js/cast.js',
   './js/audio.js',
   './js/haptics.js',

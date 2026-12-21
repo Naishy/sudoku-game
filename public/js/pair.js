@@ -5,7 +5,8 @@
 // hand placed each square. Moves, notes, Undo and Ziggy's hints are shared: Undo takes
 // back the last move, whoever made it. Pair games never go to the family board.
 import { PUZZLES } from './puzzles.js';
-import { LEVELS, parse, format, solve, candidates, nextPlacement, PEERS, bit, rng } from './sudoku.js';
+import { LEVELS, parse, format, solve, candidates, PEERS, bit, rng } from './sudoku.js';
+import { provedHint } from './prove.js';
 import { dailyIndex } from './days.js';
 
 /** The two inks: the first player's is Heidi's emerald, the second's a deep rose. */
@@ -231,9 +232,14 @@ export class PairGame {
     return { ok: true };
   }
 
-  /** Ziggy: the first tap shows where to look (mistakes first), the second fills it in. */
+  /** Ziggy: the first tap shows where to look (mistakes first), then any more steps, and the last fills it in. */
   hint(seat) {
     const p = this.pending;
+    if (p?.h && (p.step || 0) < (p.h.pages || 1) - 1) {
+      this.pending = { ...p, id: this.n + 1, step: (p.step || 0) + 1 };
+      this.changed(seat, { kind: 'hint' });
+      return { ok: true };
+    }
     if (p) {
       this.push();
       if (p.wrong) {
@@ -254,7 +260,7 @@ export class PairGame {
     this.hints++;
     if (wrong.length) this.pending = { id: this.n + 1, wrong };
     else {
-      const h = nextPlacement(this.values);
+      const { hint: h } = provedHint(this.values);
       if (!h) { this.changed(seat, { kind: 'stuck' }); return { ok: true }; }
       this.pending = { id: this.n + 1, h: plain(h) };
     }

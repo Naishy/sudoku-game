@@ -24,7 +24,7 @@ const and = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', 
 const or = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
 const LINE = (cells) => (cells.every((i) => rowOf(i) === rowOf(cells[0])) ? `row ${rowOf(cells[0]) + 1}` : `column ${colOf(cells[0]) + 1}`);
 const boxWords = (i) => `the ${BOX[boxOf(i)]} box`;
-const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const COUNT = ['', 'one', 'two', 'three', 'four'];
 const uniq = (xs) => [...new Set(xs)].sort((a, b) => a - b);
 /** "rows 2 and 7", "columns 3, 5 and 8" */
 const linesWords = (kind, ns) => `${kind}${ns.length > 1 ? 's' : ''} ${and(ns.map((n) => n + 1))}`;
@@ -98,32 +98,50 @@ function fish(s) {
   return `in ${base}, the ${s.digit} can only go in the gold squares, which line up in ${cover}. So the rest of ${cover} can't be ${a(s.digit)}.`;
 }
 
-/** Ziggy's first hint: where to look, not the answer. */
-export function hintText(h) {
+/**
+ * Ziggy's hint, a page at a time: each trick it takes (or, with none, where to look), then
+ * why the number goes there. It never says which number a square takes unless that's the
+ * thing being looked for. prove.js reads these words and checks them before they're shown:
+ * change one, and change what it looks for.
+ */
+export function hintText(h, page = 0) {
+  if (page >= h.pages - 1) return (h.chain ? `Step ${h.pages} of ${h.pages}: ` : '') + whyText(h);
   const [i, d] = h.place;
+  if (h.chain) {
+    const via = h.chain[page];
+    let name = PHRASE[via.tech];
+    if (via.tech === 'pointing' && via.cells.length === 3) name = 'a pointing triple';
+    return `Step ${page + 1} of ${h.pages}: ${name}. ${cap(EXPLAIN[via.tech](via))} Tap Hint for the next step.`;
+  }
+  const either = (xs) => xs[i % xs.length];
   if (h.tech === 'hiddenSingle') {
-    return pick([
-      `Ziggy's curled up by ${unitWords(h.unit)}. There's only one place the ${d} can go in it.`,
-      `Ziggy's sitting on ${unitWords(h.unit)}: the ${d} has just one home there.`,
+    return either([
+      `Ziggy's curled up by ${unitWords(h.unit)}. There's only one place the ${d} can go in it. Can you see where? Tap Hint to see why.`,
+      `Ziggy's sitting on ${unitWords(h.unit)}: the ${d} has just one home there. Can you see where? Tap Hint to see why.`,
     ]);
   }
-  if (h.tech === 'nakedSingle') {
-    return pick([
-      `Ziggy's sat by the glowing square. Don't look for where a number goes: look at what can go here. Its row, column and box already have every number but one.`,
-      `Ziggy's pawing at the glowing square. What can go in it? Between them, its row, column and box already have every number but one.`,
-    ]);
+  return either([
+    'Ziggy\'s sat by the glowing square. Don\'t look for where a number goes: look at what can go here. Its row, column and box already have every number but one. Tap Hint to see why.',
+    'Ziggy\'s pawing at the glowing square. What can go in it? Between them, its row, column and box already have every number but one. Tap Hint to see why.',
+  ]);
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The last page: what on the grid shows it. */
+function whyText(h) {
+  const [i, d] = h.place;
+  const { cells, parts, crossed, only } = h.why;
+  if (h.last === 'nakedSingle') {
+    const has = parts.map(([u, ds]) => `${unitWords(u)} has ${and(ds)}`);
+    if (crossed.length) has.push(`${and(crossed)} ${crossed.length > 1 ? 'are' : 'is'} crossed out`);
+    return `Look at the glowing square (${where(i)}). ${cap(has.join('; '))}. Only one number's missing: which is it?`;
   }
-  const via = h.via || h;
-  let name = PHRASE[via.tech] || 'a clever trick';
-  if (via.tech === 'pointing' && via.cells?.length === 3) name = 'a pointing triple';
-  const why = EXPLAIN[via.tech]?.(via);
-  // how that gets you to the glowing square
-  const then = h.steps > 1
-    ? `That's the first of ${COUNT[h.steps] || h.steps} steps to the glowing square.`
-    : h.last === 'hiddenSingle' && h.unit != null
-    ? `Now the ${d} has only one place in ${unitWords(h.unit)}: the glowing square.`
-    : h.last === 'nakedSingle' ? 'Now only one number fits the glowing square.' : 'Then look at the glowing square.';
-  return `Ziggy's found ${name}${why ? `: ${why}` : '.'} ${then}`;
+  const u = unitWords(h.unit);
+  if (only) return `Look for the ${d} in ${u}. The glowing square is the only empty one left.`;
+  const by = [];
+  if (cells.length) by.push(`the gold ${d}${cells.length > 1 ? 's' : ''}`);
+  if (crossed) by.push(`the crossed-out ${d}s`);
+  return `Look for the ${d} in ${u}. ${cap(and(by))} rule${by.length === 1 && cells.length === 1 ? 's' : ''} out every other empty square there, so it can only go in the glowing square (${where(i)}).`;
 }
 
 /** Tap again: he fills it in. */

@@ -1,54 +1,62 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, solve, nextPlacement, LEVELS, UNITS, digitsOf, candidates, bit, popcount, TECHNIQUES } from '../public/js/sudoku.js';
+import { parse, solve, nextPlacement, hintView, LEVELS, TECHNIQUES, digitsOf, bit } from '../public/js/sudoku.js';
 import { PUZZLES } from '../public/js/puzzles.js';
 import { hintText } from '../public/js/lines.js';
+import { faultIn } from '../public/js/prove.js';
 
-test('Ziggy\'s hints for the harder tricks say which squares, which number, and lead to the glowing square', () => {
-  const seen = new Set();
-  for (const level of LEVELS.slice(1)) {
-    for (const p of PUZZLES[level].slice()) {
-      const g = parse(p);
-      const sol = solve(g);
-      while (g.some((v) => !v)) {
-        const h = nextPlacement(g);
-        if (h.via) {
-          seen.add(h.tech);
-          const { via } = h;
-          // what it says is there to see on the grid, and (one step) really gives the answer
-          const cand = candidates(g);
-          assert.deepEqual(via.notes, via.cells.map((i) => cand[i]), 'the gold squares\' numbers can be seen on the grid');
-          const [t, d] = h.place;
-          const all = cand.slice();
-          for (const [i, m] of via.elim) { assert.ok(!(m & bit(sol[i])), 'never rules out the answer'); cand[i] &= ~m; }
-          const only = (c) => (h.last === 'nakedSingle' ? c[t] === bit(d) : UNITS[h.unit].filter((i) => c[i] & bit(d)).join() === String(t));
-          assert.ok(!only(all), 'the trick is needed');
-          if (h.steps === 1) assert.ok(only(cand), `the trick gives the answer: ${hintText(h)}`);
-          else {
-            assert.ok(!all.some((_, i) => !g[i] && popcount(cand[i]) === 1), 'several steps only when one won\'t do');
-            assert.ok(!UNITS.some((u) => [1, 2, 3, 4, 5, 6, 7, 8, 9].some((n) => u.filter((i) => cand[i] & bit(n)).length === 1)), 'several steps only when one won\'t do');
-          }
-          if (h.steps > 1) assert.match(hintText(h), /first of [a-z]+ steps/);
-          assert.ok(via.shared != null || TECHNIQUES[via.tech].level <= Math.max(2, LEVELS.indexOf(level) + 1), 'never a harder trick than the puzzle\'s level');
-          if (/^hidden/.test(via.tech)) assert.equal(digitsOf(via.notes.reduce((m, x) => m | x, 0) & ~via.elim.reduce((m, [, x]) => m | x, 0)).length, via.cells.length, 'as many numbers as squares');
-          const nums = digitsOf(via.notes.reduce((m, x) => m | x, 0));
-          if (h.tech === 'pointing' || h.tech === 'claiming') assert.ok(nums.length > via.cells.length, 'a pair or triple is never called pointing');
-          if (via.shared != null) {
-            seen.add('shared');
-            // every number named really is ruled out along the other row, column or box
-            for (const i of UNITS[via.shared]) if (!via.cells.includes(i)) assert.ok(!nums.includes(sol[i]), hintText(h));
-            assert.equal(via.full, UNITS[via.unit].filter((i) => !g[i]).length === via.cells.length);
-          }
-          const text = hintText(h);
-          assert.doesNotMatch(text, /undefined|NaN|null|\ba 8\b|\s{2}/, text);
-          assert.match(text, /gold square/, text);
-          assert.match(text, /\b(row|column)s? \d|box\b/, text);
-          assert.match(text, /glowing square\.$/, text);
-          assert.ok(['hiddenSingle', 'nakedSingle'].includes(h.last), `${h.tech}: last step ${h.last}`);
-        }
-        g[h.place[0]] = sol[h.place[0]];
-      }
+// the harder hints met on the way through some puzzles, and a few easy ones
+function* hints(level, n) {
+  for (const p of PUZZLES[level].slice(0, n)) {
+    const g = parse(p);
+    const sol = solve(g);
+    for (let k = 0; g.some((v) => !v); k++) {
+      const h = nextPlacement(g);
+      if (h.chain || k % 7 === 0) yield { g, h, sol };
+      g[h.place[0]] = h.place[1];
     }
   }
-  for (const t of ['pointing', 'shared', 'xWing', 'xyWing']) assert.ok(seen.has(t), `a ${t} hint was checked`);
+}
+
+for (const level of LEVELS) {
+  test(`every ${level} hint is proved, page by page, from what's on the screen`, () => {
+    const seen = new Set();
+    for (const { g, h, sol } of hints(level, 120)) {
+      assert.equal(faultIn(g, h), null, `${g.join('')}: ${hintText(h, 0)}`);
+      assert.equal(h.place[1], sol[h.place[0]]);
+      for (let k = 0; k < h.pages; k++) {
+        assert.doesNotMatch(hintText(h, k), /undefined|NaN|null|\ba 8\b|\s{2}/);
+        for (const [i, m] of hintView(h, k).gone) assert.ok(!(m & bit(sol[i])), 'never crosses out the answer');
+      }
+      for (const via of h.chain || []) {
+        seen.add(via.tech);
+        assert.ok(via.shared != null || TECHNIQUES[via.tech].level <= LEVELS.indexOf(level) + 1, 'never a harder trick than the puzzle\'s level');
+      }
+    }
+    if (level === 'masterpiece') for (const t of ['pointing', 'nakedPair', 'xWing', 'xyWing']) assert.ok(seen.has(t), `a ${t} hint was checked`);
+  });
+}
+
+test('a hint that isn\'t right, or skips something, is refused', () => {
+  let n = 0;
+  for (const { g, h } of hints('masterpiece', 40)) {
+    const bad = (change) => { const x = structuredClone(h); change(x); n++; assert.ok(faultIn(g, x), hintText(x, 0)); };
+    bad((x) => { x.place[1] = (x.place[1] % 9) + 1; }); // the wrong number
+    if (h.why.cells.length) bad((x) => { x.why.cells.pop(); }); // a reason left out
+    bad((x) => { x.pages = 1; }); // straight to the answer
+    if (!h.chain) continue;
+    bad((x) => { x.chain[0].cells.pop(); }); // the wrong gold squares
+    bad((x) => { x.chain[0].elim.pop(); }); // something not crossed out
+    if (['pointing', 'claiming', 'xWing', 'swordfish'].includes(h.chain[0].tech)) bad((x) => { x.chain[0].digit = (x.chain[0].digit % 9) + 1; }); // about the wrong number
+    if (h.chain.length > 1) bad((x) => { x.chain.shift(); x.pages--; }); // a step skipped
+    bad((x) => { x.chain.push(x.chain[0]); x.pages++; }); // a step that adds nothing
+  }
+  assert.ok(n > 300, `${n} spoiled hints tried`);
+});
+
+test('the last page never gives the number away when that\'s what you\'re looking for', () => {
+  for (const { h } of hints('sketch', 40)) {
+    if (h.last !== 'nakedSingle') continue;
+    assert.ok(!digitsOf(bit(h.place[1])).some((d) => new RegExp(`has [^;.]*\\b${d}\\b`).test(hintText(h, h.pages - 1))), hintText(h, h.pages - 1));
+  }
 });
