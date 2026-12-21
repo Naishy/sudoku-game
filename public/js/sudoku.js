@@ -344,11 +344,11 @@ export function findStep(g, cand, maxLevel = 4) {
   return null;
 }
 
-/** Every trick up to a level that works here, easiest first. */
+/** Every trick up to a level that works here, easiest first, named as the player sees it. */
 function* tricks(g, cand, maxLevel) {
   for (const [name, fn] of STEPS) {
     const { level } = TECHNIQUES[name];
-    if (level > 1 && level <= maxLevel) yield* fn(g, cand);
+    if (level > 1 && level <= maxLevel) for (const s of fn(g, cand)) yield asSeen(g, cand, withNotes(s, cand));
   }
 }
 
@@ -364,8 +364,8 @@ function leadsTo(g, steps) {
   const now = [];
   for (const s of steps) {
     let again = null;
-    for (const x of STEPS.find(([n]) => n === s.tech)[1](g, cand)) {
-      if (x.digit === s.digit && x.unit === s.unit && x.cells.join() === s.cells.join()) { again = x; break; }
+    for (const x of tricks(g, cand, 4)) {
+      if (x.tech === s.tech && x.digit === s.digit && x.unit === s.unit && x.cells.join() === s.cells.join()) { again = x; break; }
     }
     if (!again) return null;
     now.push(again);
@@ -414,13 +414,16 @@ export function grade(puzzle, maxLevel = 4) {
  * `full` says they're the only empty squares in `unit`. Only for hints: the grading, and
  * so the puzzles' levels, keep the solver's own order.
  */
-function asSeen(g, s) {
+function asSeen(g, cand, s) {
   if (s.tech !== 'pointing' && s.tech !== 'claiming') return s;
   const k = s.cells.length;
-  if (popcount(s.notes.reduce((m, x) => m | x, 0)) !== k) return s;
+  const mask = s.notes.reduce((m, x) => m | x, 0);
+  if (popcount(mask) !== k) return s;
   const [r, c, b] = unitsOf(s.cells[0]);
   const shared = s.tech === 'claiming' ? b : s.cells.every((i) => rowOf(i) === r) ? r : c;
-  return { ...s, tech: k === 2 ? 'nakedPair' : 'nakedTriple', shared, full: UNITS[s.unit].filter((i) => !g[i]).length === k };
+  // it rules out all of its numbers, not just the one pointing found
+  const elim = UNITS[shared].filter((i) => !s.cells.includes(i) && cand[i] & mask).map((i) => [i, cand[i] & mask]);
+  return { ...s, tech: k === 2 ? 'nakedPair' : 'nakedTriple', elim, shared, full: UNITS[s.unit].filter((i) => !g[i]).length === k };
 }
 
 /**
@@ -437,10 +440,7 @@ export function nextPlacement(g0) {
   const cand = candidates(g);
   const now = findPlace(g, cand);
   if (now) return now;
-  const hint = (place, first, steps) => {
-    const via = asSeen(g, withNotes(first, cand));
-    return { ...place, tech: via.tech, via, last: place.tech, steps };
-  };
+  const hint = (place, via, steps) => ({ ...place, tech: via.tech, via, last: place.tech, steps });
   for (let level = 2; level <= 4; level++) {
     // one trick
     const first = [...tricks(g, cand, level)];
@@ -460,7 +460,7 @@ export function nextPlacement(g0) {
     let chain = [];
     let c = cand;
     while (c && !findPlace(g, c)) {
-      const s = findStep(g, c, level);
+      const s = tricks(g, c, level).next().value;
       if (s) chain.push(s);
       c = s && ruleOut(c, s);
     }
