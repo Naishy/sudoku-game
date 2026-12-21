@@ -109,8 +109,8 @@ export function hintText(h) {
   }
   if (h.tech === 'nakedSingle') {
     return pick([
-      `Ziggy's sat by the glowing square. Check its row, column and box: only one number fits.`,
-      `Ziggy's pawing at the glowing square. Nearly everything's ruled out: just one number left.`,
+      `Ziggy's sat by the glowing square. Don't look for where a number goes: look at what can go here. Its row, column and box already have every number but one.`,
+      `Ziggy's pawing at the glowing square. What can go in it? Between them, its row, column and box already have every number but one.`,
     ]);
   }
   const via = h.via || h;
