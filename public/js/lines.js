@@ -24,7 +24,7 @@ const and = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', 
 const or = (xs) => (xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
 const LINE = (cells) => (cells.every((i) => rowOf(i) === rowOf(cells[0])) ? `row ${rowOf(cells[0]) + 1}` : `column ${colOf(cells[0]) + 1}`);
 const boxWords = (i) => `the ${BOX[boxOf(i)]} box`;
-const COUNT = ['', 'one', 'two', 'three', 'four'];
+const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const uniq = (xs) => [...new Set(xs)].sort((a, b) => a - b);
 /** "rows 2 and 7", "columns 3, 5 and 8" */
 const linesWords = (kind, ns) => `${kind}${ns.length > 1 ? 's' : ''} ${and(ns.map((n) => n + 1))}`;
@@ -53,12 +53,12 @@ const EXPLAIN = {
   xyWing: (s) => {
     if (!s.notes) return `one of the gold squares at the ends has to be the ${s.digit}, so any square that sees both can't be ${a(s.digit)}.`;
     const [pv, w1, w2] = s.notes.map(digitsOf);
-    return `the gold square at ${where(s.cells[0])} is ${or(pv)}. The other gold squares are ${or(w1)}, and ${or(w2)}, so one of them is the ${s.digit}. Any square that sees both can't be ${a(s.digit)}.`;
+    return `the gold square at ${where(s.cells[0])} is ${or(pv)}. The other gold squares are ${or(w1)}, and ${or(w2)}, so one of those two must be the ${s.digit}. Any square sharing a row, column or box with both can't be ${a(s.digit)}.`;
   },
   xyzWing: (s) => {
     if (!s.notes) return `one of the three gold squares has to be the ${s.digit}, so any square that sees all three can't be ${a(s.digit)}.`;
     const [pv, w1, w2] = s.notes.map(digitsOf);
-    return `the gold square at ${where(s.cells[0])} is ${or(pv)}. The others are ${or(w1)}, and ${or(w2)}, so one of the three is the ${s.digit}. Any square that sees all three can't be ${a(s.digit)}.`;
+    return `the gold square at ${where(s.cells[0])} is ${or(pv)}. The others are ${or(w1)}, and ${or(w2)}, so one of the three must be the ${s.digit}. Any square sharing a row, column or box with all three can't be ${a(s.digit)}.`;
   },
 };
 
@@ -67,6 +67,14 @@ function naked(s) {
   const u = unitWords(s.unit);
   if (!s.notes) return `the ${n} gold squares in ${u} share just ${n} numbers between them, so the rest of ${u} can't have those numbers.`;
   const ds = unionDigits(s.notes);
+  if (s.shared != null) {
+    // in one box and one line at once: it's the other one that loses the numbers
+    const v = unitWords(s.shared);
+    const first = s.full
+      ? `the ${n} gold squares are the only empty ones in ${u}, so they're the ${and(ds)}.`
+      : `the ${n} gold squares in ${u} can only be ${or(ds)}.`;
+    return `${first} They're ${s.cells.length === 2 ? 'both' : 'all'} in ${v}, so the rest of ${v} can't be ${a(ds)}.`;
+  }
   if (ds.length === 2) return `the two gold squares in ${u} can only be ${or(ds)}, one each. So the rest of ${u} can't be ${a(ds)}.`;
   return `between them, the ${n} gold squares in ${u} can only be ${or(ds)}. So the rest of ${u} can't be ${a(ds)}.`;
 }
@@ -110,7 +118,9 @@ export function hintText(h) {
   if (via.tech === 'pointing' && via.cells?.length === 3) name = 'a pointing triple';
   const why = EXPLAIN[via.tech]?.(via);
   // how that gets you to the glowing square
-  const then = h.last === 'hiddenSingle' && h.unit != null
+  const then = h.steps > 1
+    ? `That's the first of ${COUNT[h.steps] || h.steps} steps to the glowing square.`
+    : h.last === 'hiddenSingle' && h.unit != null
     ? `Now the ${d} has only one place in ${unitWords(h.unit)}: the glowing square.`
     : h.last === 'nakedSingle' ? 'Now only one number fits the glowing square.' : 'Then look at the glowing square.';
   return `Ziggy's found ${name}${why ? `: ${why}` : '.'} ${then}`;
@@ -125,7 +135,7 @@ export function revealText(h) {
 
 export function mistakeText(n) {
   return n > 1
-    ? 'Ziggy\'s pawing at a couple of numbers that don\'t fit yet (glowing). Tap Hint again to take them out.'
+    ? `Ziggy\'s pawing at ${n === 2 ? 'a couple of' : 'a few'} numbers that don\'t fit yet (glowing). Tap Hint again to take them out.`
     : 'Ziggy\'s pawing at a number that doesn\'t fit yet (glowing). Tap Hint again to take it out.';
 }
 export const FULL_BUT_WRONG = 'Every square\'s full, but Ziggy isn\'t settled: a number or two doesn\'t fit yet. Tap Hint to find them.';
