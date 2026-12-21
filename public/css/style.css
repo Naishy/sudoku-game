@@ -290,6 +290,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* Ziggy's coaching (the guide, Show me) says more than a hint: a taller bubble, and the grid makes room */
 .say.coach { height: 118px; }
 @media (max-height: 700px) { .say.coach { height: 112px; } }
+/* a hint that won't fit otherwise (an XY-Wing, say) */
+.say.long { height: 142px; }
+@media (max-width: 340px) { .say.long { height: 150px; } }
 /* Together's QR code */
 .qr-card { text-align: center; }
 .qr-how { margin: 0 0 12px; font-size: 0.95rem; }

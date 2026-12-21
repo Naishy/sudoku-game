@@ -196,7 +196,8 @@ function elimStep(tech, elims, extra) {
   return e.length ? { tech, elim: e, ...extra } : null;
 }
 
-function pointing(g, cand) {
+// Each of these finds every place its technique works, one at a time.
+function* pointing(g, cand) {
   for (let b = 18; b < 27; b++) {
     for (let d = 1; d <= 9; d++) {
       const p = positions(cand, b, d);
@@ -206,14 +207,13 @@ function pointing(g, cand) {
         if (!p.every((i) => line(i) === l)) continue;
         const elims = UNITS[of + l].filter((i) => !p.includes(i) && cand[i] & bit(d)).map((i) => [i, bit(d)]);
         const s = elimStep('pointing', elims, { unit: b, digit: d, cells: p });
-        if (s) return s;
+        if (s) yield s;
       }
     }
   }
-  return null;
 }
 
-function claiming(g, cand) {
+function* claiming(g, cand) {
   for (let u = 0; u < 18; u++) {
     for (let d = 1; d <= 9; d++) {
       const p = positions(cand, u, d);
@@ -222,14 +222,13 @@ function claiming(g, cand) {
       if (!p.every((i) => boxOf(i) === b)) continue;
       const elims = UNITS[18 + b].filter((i) => !p.includes(i) && cand[i] & bit(d)).map((i) => [i, bit(d)]);
       const s = elimStep('claiming', elims, { unit: u, digit: d, cells: p });
-      if (s) return s;
+      if (s) yield s;
     }
   }
-  return null;
 }
 
 function nakedSubset(k, tech) {
-  return (g, cand) => {
+  return function* (g, cand) {
     for (let u = 0; u < 27; u++) {
       const open = UNITS[u].filter((i) => !g[i] && popcount(cand[i]) >= 2 && popcount(cand[i]) <= k);
       if (open.length < k) continue;
@@ -239,15 +238,14 @@ function nakedSubset(k, tech) {
         if (popcount(m) !== k) continue;
         const elims = UNITS[u].filter((i) => !g[i] && !set.includes(i) && cand[i] & m).map((i) => [i, cand[i] & m]);
         const s = elimStep(tech, elims, { unit: u, cells: set });
-        if (s) return s;
+        if (s) yield s;
       }
     }
-    return null;
   };
 }
 
 function hiddenSubset(k, tech) {
-  return (g, cand) => {
+  return function* (g, cand) {
     for (let u = 0; u < 27; u++) {
       const ds = [];
       for (let d = 1; d <= 9; d++) { const n = positions(cand, u, d).length; if (n >= 2 && n <= k) ds.push(d); }
@@ -260,15 +258,14 @@ function hiddenSubset(k, tech) {
         for (const d of set) keep |= bit(d);
         const elims = [...cells].map((i) => [i, cand[i] & ~keep]);
         const s = elimStep(tech, elims, { unit: u, cells: [...cells] });
-        if (s) return s;
+        if (s) yield s;
       }
     }
-    return null;
   };
 }
 
 function fish(size, tech) {
-  return (g, cand) => {
+  return function* (g, cand) {
     for (let d = 1; d <= 9; d++) {
       for (const [base, cover] of [[0, 9], [9, 0]]) { // rows as base, then columns
         const lines = [];
@@ -286,15 +283,14 @@ function fish(size, tech) {
           const elims = [];
           for (const x of cross) for (const i of UNITS[cover + x]) if (!cells.includes(i) && cand[i] & bit(d)) elims.push([i, bit(d)]);
           const s = elimStep(tech, elims, { digit: d, cells });
-          if (s) return s;
+          if (s) yield s;
         }
       }
     }
-    return null;
   };
 }
 
-function xyWing(g, cand) {
+function* xyWing(g, cand) {
   for (let p = 0; p < 81; p++) {
     if (g[p] || popcount(cand[p]) !== 2) continue;
     const [a, b] = digitsOf(cand[p]);
@@ -307,14 +303,13 @@ function xyWing(g, cand) {
         const elims = [];
         for (let i = 0; i < 81; i++) if (i !== p && i !== w1 && i !== w2 && !g[i] && cand[i] & bit(c) && sees(i, w1) && sees(i, w2)) elims.push([i, bit(c)]);
         const s = elimStep('xyWing', elims, { digit: c, cells: [p, w1, w2] });
-        if (s) return s;
+        if (s) yield s;
       }
     }
   }
-  return null;
 }
 
-function xyzWing(g, cand) {
+function* xyzWing(g, cand) {
   for (let p = 0; p < 81; p++) {
     if (g[p] || popcount(cand[p]) !== 3) continue;
     const wings = PEERS[p].filter((i) => !g[i] && popcount(cand[i]) === 2 && (cand[i] & ~cand[p]) === 0);
@@ -325,10 +320,9 @@ function xyzWing(g, cand) {
       const elims = [];
       for (let i = 0; i < 81; i++) if (i !== p && i !== w1 && i !== w2 && !g[i] && cand[i] & bit(z) && sees(i, p) && sees(i, w1) && sees(i, w2)) elims.push([i, bit(z)]);
       const s = elimStep('xyzWing', elims, { digit: z, cells: [p, w1, w2] });
-      if (s) return s;
+      if (s) yield s;
     }
   }
-  return null;
 }
 
 // easiest first
@@ -344,10 +338,41 @@ const STEPS = [
 export function findStep(g, cand, maxLevel = 4) {
   for (const [name, fn] of STEPS) {
     if (TECHNIQUES[name].level > maxLevel) break;
-    const s = fn(g, cand);
+    const s = TECHNIQUES[name].level === 1 ? fn(g, cand) : fn(g, cand).next().value;
     if (s) return s;
   }
   return null;
+}
+
+/** Every trick up to a level that works here, easiest first. */
+function* tricks(g, cand, maxLevel) {
+  for (const [name, fn] of STEPS) {
+    const { level } = TECHNIQUES[name];
+    if (level > 1 && level <= maxLevel) yield* fn(g, cand);
+  }
+}
+
+/** The notes each of a step's squares has, so a hint can say which numbers it's about. */
+const withNotes = (s, cand) => ({ ...s, notes: s.cells.map((i) => cand[i]) });
+/** A number that can go straight in, or undefined. */
+const findPlace = (g, cand) => hiddenSingle(g, cand) || nakedSingle(g, cand);
+const ruleOut = (cand, s) => { const c = cand.slice(); for (const [i, m] of s.elim) c[i] &= ~m; return c; };
+
+/** Do these steps, in order, each hold up and lead to a number? Returns that and the steps as they are now. */
+function leadsTo(g, steps) {
+  let cand = candidates(g);
+  const now = [];
+  for (const s of steps) {
+    let again = null;
+    for (const x of STEPS.find(([n]) => n === s.tech)[1](g, cand)) {
+      if (x.digit === s.digit && x.unit === s.unit && x.cells.join() === s.cells.join()) { again = x; break; }
+    }
+    if (!again) return null;
+    now.push(again);
+    cand = ruleOut(cand, again);
+  }
+  const place = findPlace(g, cand);
+  return place && { place, steps: now };
 }
 
 function apply(g, cand, s) {
@@ -383,26 +408,70 @@ export function grade(puzzle, maxLevel = 4) {
 }
 
 /**
- * A hint for the grid as the player has it (their pencil marks aside): the next number
- * a person could place, found the easiest way, and the hardest technique it took to
- * get there. Returns { place: [square, digit], tech, unit, digit, cells } or null. When a
- * harder trick came first, `via` is that step (with `notes`, its squares' notes then) and
- * `last` is how the number itself is found (hiddenSingle or nakedSingle).
+ * Name a step for what the player sees. Pointing is tried before pairs, so it also finds
+ * squares that are plainly a pair or triple (often the only empty ones in their box):
+ * call those what they are. `shared` is the other row, column or box they're all in, and
+ * `full` says they're the only empty squares in `unit`. Only for hints: the grading, and
+ * so the puzzles' levels, keep the solver's own order.
+ */
+function asSeen(g, s) {
+  if (s.tech !== 'pointing' && s.tech !== 'claiming') return s;
+  const k = s.cells.length;
+  if (popcount(s.notes.reduce((m, x) => m | x, 0)) !== k) return s;
+  const [r, c, b] = unitsOf(s.cells[0]);
+  const shared = s.tech === 'claiming' ? b : s.cells.every((i) => rowOf(i) === r) ? r : c;
+  return { ...s, tech: k === 2 ? 'nakedPair' : 'nakedTriple', shared, full: UNITS[s.unit].filter((i) => !g[i]).length === k };
+}
+
+/**
+ * A hint for the grid as the player has it (their pencil marks aside). Returns
+ * { place: [square, digit], tech, unit, digit, cells } or null. If a number can't go
+ * straight in, it's the easiest trick that gives one directly, never from a harder level
+ * than the grid needs: `via` is that trick (with
+ * `notes`, its squares' notes) and `last` is how the number is then found (hiddenSingle
+ * or nakedSingle). Now and then it takes several tricks: `via` is the first and `steps`
+ * how many. Either way `via` can be seen from the grid itself, and it's really needed.
  */
 export function nextPlacement(g0) {
   const g = g0.slice();
   const cand = candidates(g);
-  let hardest = null;
-  for (let n = 0; n < 400; n++) {
-    const s = findStep(g, cand, 4);
-    if (!s) return null;
-    if (s.place) {
-      if (!hardest || TECHNIQUES[s.tech].level >= TECHNIQUES[hardest.tech].level) return s;
-      return { ...s, tech: hardest.tech, via: hardest, last: s.tech };
+  const now = findPlace(g, cand);
+  if (now) return now;
+  const hint = (place, first, steps) => {
+    const via = asSeen(g, withNotes(first, cand));
+    return { ...place, tech: via.tech, via, last: place.tech, steps };
+  };
+  for (let level = 2; level <= 4; level++) {
+    // one trick
+    const first = [...tricks(g, cand, level)];
+    for (const s of first) {
+      const place = findPlace(g, ruleOut(cand, s));
+      if (place) return hint(place, s, 1);
     }
-    // keep the notes the trick's squares had, so the hint can say which numbers it's about
-    if (!hardest || TECHNIQUES[s.tech].level > TECHNIQUES[hardest.tech].level) hardest = { ...s, notes: (s.cells || []).map((i) => cand[i]) };
-    apply(g, cand, s);
+    // two
+    for (const s of first) {
+      const c = ruleOut(cand, s);
+      for (const s2 of tricks(g, c, level)) {
+        const place = findPlace(g, ruleOut(c, s2));
+        if (place) return hint(place, s, 2);
+      }
+    }
+    // more: solve on until a number turns up, then drop the ones it didn't need
+    let chain = [];
+    let c = cand;
+    while (c && !findPlace(g, c)) {
+      const s = findStep(g, c, level);
+      if (s) chain.push(s);
+      c = s && ruleOut(c, s);
+    }
+    if (!c) continue; // needs something harder
+    let found = leadsTo(g, chain);
+    for (const s of chain.slice().reverse()) {
+      const fewer = chain.filter((x) => x !== s);
+      const f = leadsTo(g, fewer);
+      if (f) { chain = fewer; found = f; }
+    }
+    return hint(found.place, found.steps[0], chain.length);
   }
   return null;
 }

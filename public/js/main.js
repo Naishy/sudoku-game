@@ -558,6 +558,7 @@ function say(who, text, { coach = false, learn = null, next = null } = {}) {
   sayCount++;
   const box = $('say');
   box.classList.toggle('coach', coach);
+  if (box.classList.contains('long')) { box.classList.remove('long'); fitGrid(); }
   if (!who) { box.classList.remove('on'); return; }
   if (who !== 'ziggy') face($('say-face'), who, sayFaceSize());
   $('say-face').style.display = who === 'ziggy' ? 'none' : '';
@@ -575,6 +576,9 @@ function say(who, text, { coach = false, learn = null, next = null } = {}) {
   }
   box.classList.add('on');
   fitSay();
+  // a hint too long even in small words: a taller bubble, and the grid makes room
+  const p = $('say-text');
+  if (learn && p.scrollHeight > p.clientHeight + 1) { box.classList.add('long'); fitGrid(); }
 }
 
 // Words as big as the bubble allows: a long one steps down until it fits without scrolling
@@ -1344,11 +1348,11 @@ function lessonSteps(t, ex, g, cand) {
     const one = where.length === 1;
     steps.push({
       glows: where, digit: 0, glowTool: G?.notesMode ? null : 't-notes',
-      text: `Your turn: the ${andList(gone)} can't go in ${one ? 'the glowing square' : 'the glowing squares'}. Turn on Notes, tap ${one ? 'it' : 'each one'}, then tap ${andList(gone)} to take ${gone.length > 1 || !one ? 'them' : 'it'} out.`,
+      text: `Your turn: the ${andList(gone)} can't go in ${one ? 'the glowing square' : 'the glowing squares'}. Turn on Notes, tap ${one ? 'it' : 'each one'}, ${gone.length > 1 ? `and take out any ${andList(gone).replace(/ and (\d)$/, ' or $1')} it has` : `then tap ${gone[0]} to take it out`}.`,
       done: (e) => e === 'note' && elims.every(([i, m]) => !(G.notes[i] & m)),
     });
   }
-  steps.push({ next: 'Back to Techniques', done: (e) => e === 'next', text: s.place ? `That's it: ${what}. Lovely!` : `That's ${what}: one less note to worry about. Lovely!` });
+  steps.push({ next: 'Back to Techniques', done: (e) => e === 'next', text: s.place ? `That's it: ${what}. Lovely!` : `That's ${what}: ${s.elim.reduce((n, [, m]) => n + digitsOf(m).length, 0) > 1 ? 'fewer notes' : 'one less note'} to worry about. Lovely!` });
   return steps;
 }
 
