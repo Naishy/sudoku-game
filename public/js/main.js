@@ -1,12 +1,13 @@
 // carry.js must come first: it restores progress carried into an installed copy
 // eslint-disable-next-line import/order
 import { restored as carried, refreshInstallAddress, setHandoff } from './carry.js';
-import { parse, solve, conflicts, candidates, nextPlacement, UNITS, PEERS, unitsOf, rowOf, colOf, boxOf, bit, digitsOf, TECHNIQUES } from './sudoku.js';
+import { parse, solve, conflicts, candidates, hintView, UNITS, PEERS, unitsOf, rowOf, colOf, boxOf, bit, digitsOf, TECHNIQUES } from './sudoku.js';
 import { EXAMPLES } from './examples.js';
 import { LEVELS, LEVEL_INFO, dayNumber, dateOfDay, keyOf, fromKey, dailyIndex, scoreFor, clock, longTime } from './days.js';
 import { PALETTES, paletteFor, paint, titleOf, STYLES, hexA } from './painting.js';
 import * as store from './store.js';
 import * as L from './lines.js';
+import { provedHint } from './prove.js';
 import { Sound } from './audio.js';
 import { Haptics } from './haptics.js';
 import { Telemetry, VERSION } from './telemetry.js';
@@ -368,13 +369,31 @@ function keepEmptySel() {
   if (G.sel >= 0 && (G.givens[G.sel] || G.values[G.sel])) G.sel = -1;
   G.digit = 0;
 }
+// a hint as the board shows it, at one of its steps
+function layHint(h, step) {
+  const target = h.place[0];
+  const { hl, glow, marks, gone, last } = hintView(h, step);
+  // Ziggy sits in an empty square beside the squares the hint is about
+  const region = [...hl, ...glow];
+  const avoid = new Set([...region, target, ...gone.map(([i]) => i)]);
+  return { stage: 1, h, step, last, hl, glow, marks: new Map(marks), gone: new Map(gone), region, avoid, target, seat: seatNear(G.values, G.notes, region, avoid, target) };
+}
+const sayHint = (h, step) => say('ziggy', L.hintText(h, step), { learn: h.chain?.[step]?.tech || h.last });
 function hint() {
   if (!G || G.done) return;
   if (G.tutorial?.lesson) { coachStep(G.tutorial.step); return; }
   if (G.pair) { haptics.hint(); pairSend({ t: 'hint' }); return; }
   sound.hint(); haptics.hint();
   const p = G.pending;
-  // second tap: do it
+  // a hint of several steps: show the next (it's all the one hint)
+  if (p?.h && !p.last) {
+    G.pending = layHint(p.h, p.step + 1);
+    keepEmptySel();
+    sayHint(p.h, p.step + 1);
+    render();
+    return;
+  }
+  // last tap: do it
   if (p && p.stage === 1) {
     if (p.wrong) {
       pushUndo();
@@ -412,18 +431,11 @@ function hint() {
     render();
     return;
   }
-  const h = nextPlacement(G.values);
-  if (!h) { say('ziggy', L.STUCK); tel.log('hint', { key: G.key, stuck: true }); return; }
-  const target = h.place[0];
-  let hl = [];
-  let glow = [target];
-  if (h.tech === 'hiddenSingle') { hl = UNITS[h.unit]; glow = []; } else if (h.via) { hl = h.via.cells; }
-  // Ziggy sits in an empty square beside the squares the hint is about
-  const region = [...hl, ...glow, target];
-  const avoid = new Set([...region, target]);
-  G.pending = { stage: 1, h, hl, glow, region, avoid, target, seat: seatNear(G.values, G.notes, region, avoid, target) };
+  const { hint: h, fault } = provedHint(G.values); // only ever one he can stand by
+  if (!h) { say('ziggy', L.STUCK); tel.log('hint', { key: G.key, stuck: true, ...(fault ? { fault } : {}) }); return; }
+  G.pending = layHint(h, 0);
   keepEmptySel(); // so the hint's squares stand out, but a square you'd chosen still takes a number
-  say('ziggy', L.hintText(h), { learn: h.via?.tech || h.tech });
+  sayHint(h, 0);
   tel.log('hint', { key: G.key, tech: h.tech, level: G.level });
   render();
   coachEvent('hint');
@@ -437,6 +449,7 @@ function render() {
   const P = PALETTES[G.palette].colours;
   const hl = new Set(G.pending?.hl || []);
   const glow = new Set(G.pending?.glow || []);
+  const { marks, gone } = G.pending || {};
   for (let i = 0; i < 81; i++) {
     const c = cells[i];
     const v = G.values[i];
@@ -465,11 +478,17 @@ function render() {
     if (v) {
       if (c.dataset.v !== String(v) || c.firstChild?.className === 'notes') c.textContent = String(v);
       c.dataset.v = String(v);
-    } else if (G.notes[i]) {
+    } else if (G.notes[i] || marks?.get(i) || gone?.get(i)) {
+      // your notes, and while a hint's showing, the numbers it's about and the ones it rules out
+      const key = marks?.get(i) || 0;
+      const out = gone?.get(i) || 0;
+      const shown = G.notes[i] | key | out;
       const n = el('div', 'notes');
       for (let d = 1; d <= 9; d++) {
-        const s = el('span', null, G.notes[i] & bit(d) ? String(d) : '');
-        if (S.same && G.digit === d && G.notes[i] & bit(d)) s.className = 'on-same';
+        const s = el('span', null, shown & bit(d) ? String(d) : '');
+        if (out & bit(d)) s.className = 'gone';
+        else if (key & bit(d)) s.className = 'mark';
+        else if (S.same && G.digit === d && G.notes[i] & bit(d)) s.className = 'on-same';
         n.append(s);
       }
       c.textContent = '';
@@ -545,7 +564,9 @@ function fitGrid() {
   // a tall phone has room to spare under the grid: Ziggy's words get some of it
   const box = $('say');
   const spare = play.clientHeight - used - 2 - size;
-  box.style.height = spare > 0 ? `${box.offsetHeight + Math.min(spare, 64)}px` : '';
+  // (and on a tiny one, where the grid can't shrink any more, they give some back)
+  const over = Math.max(220, size) - size;
+  box.style.height = over ? `${Math.max(70, box.offsetHeight - over)}px` : spare > 0 ? `${box.offsetHeight + Math.min(spare, 64)}px` : '';
   fitSay();
 }
 window.addEventListener('resize', fitGrid);
@@ -576,9 +597,9 @@ function say(who, text, { coach = false, learn = null, next = null } = {}) {
   }
   box.classList.add('on');
   fitSay();
-  // a hint too long even in small words: a taller bubble, and the grid makes room
+  // a hint that would need small words: a taller bubble, and the grid makes room
   const p = $('say-text');
-  if (learn && p.scrollHeight > p.clientHeight + 1) { box.classList.add('long'); fitGrid(); }
+  if (learn && (p.scrollHeight > p.clientHeight + 1 || parseFloat(getComputedStyle(p).fontSize) < 15)) { box.classList.add('long'); fitGrid(); }
 }
 
 // Words as big as the bubble allows: a long one steps down until it fits without scrolling
@@ -996,15 +1017,8 @@ function pendingFrom(p) {
     say('ziggy', L.mistakeText(p.wrong.length));
     return { id: p.id, stage: 1, wrong: p.wrong, glow: p.wrong, hl: [], region: p.wrong, avoid, target: p.wrong[0], seat: seatNear(G.values, G.notes, p.wrong, avoid, p.wrong[0]) };
   }
-  const h = p.h;
-  const target = h.place[0];
-  let hl = [];
-  let glow = [target];
-  if (h.tech === 'hiddenSingle') { hl = UNITS[h.unit]; glow = []; } else if (h.via) hl = h.via.cells;
-  const region = [...hl, ...glow, target];
-  const avoid = new Set([...region, target]);
-  say('ziggy', L.hintText(h), { learn: h.via?.tech || h.tech });
-  return { id: p.id, stage: 1, h, hl, glow, region, avoid, target, seat: seatNear(G.values, G.notes, region, avoid, target) };
+  sayHint(p.h, p.step || 0);
+  return { id: p.id, ...layHint(p.h, p.step || 0) };
 }
 
 function pairEvent(e) {
@@ -1433,7 +1447,7 @@ const STEPS = [
   { text: 'Tap the glowing square, then tap 5 and 8 to pencil them in.', glow: 40, done: () => (G.notes[40] & (bit(5) | bit(8))) === (bit(5) | bit(8)) },
   { text: 'Now tap Notes again to go back to numbers.', glowTool: 't-notes', done: (e, on) => e === 'notes' && !on },
   { text: 'Stuck? Tap Hint and Ziggy shows you where to look.', glowTool: 't-hint', done: (e) => e === 'hint' },
-  { text: 'Tap Hint again to fill it in, or pop it in yourself.', keep: true, glowTool: 't-hint', done: () => G.pending == null },
+  { text: 'Tap Hint again to see why, and once more to fill it in. Or pop it in yourself.', keep: true, glowTool: 't-hint', done: () => G.pending == null },
   { text: 'Now fill in the last squares. Watch the colours come in.', done: () => false },
 ];
 function startTutorial() {

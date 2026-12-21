@@ -90,7 +90,10 @@ test('Ziggy\'s hints are shared: where to look, then fill it in, counted once ea
   assert.ok(g.pending?.h, 'a hint to look at');
   assert.equal(g.hints, 1);
   const [i, d] = g.pending.h.place;
-  g.apply(2, { t: 'hint' }); // the other player fills it in
+  // any more steps, then the other player fills it in: all one hint
+  for (let k = 1; k < g.pending.h.pages; k++) { const { id } = g.pending; g.apply(1, { t: 'hint' }); assert.equal(g.pending.step, k); assert.notEqual(g.pending.id, id); }
+  assert.equal(g.hints, 1);
+  g.apply(2, { t: 'hint' });
   assert.equal(g.values[i], d);
   assert.equal(g.by[i], 2);
   assert.equal(g.last.kind, 'reveal');
