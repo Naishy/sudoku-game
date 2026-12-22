@@ -15,4 +15,4 @@ Specific to this game:
 - Heidi has an iPhone: no vibration from the web except the hidden-switch tap (`haptics.js`, iOS 18+), and `carry.js` keeps her works when it's installed.
 - Pilot stats: the `family-telemetry` D1 database (`702e60c9-d505-4499-b2b2-602f4313da3d`), shared by every family game. This game's rows have `game='grid-works'`: filter every query and clear-out by it, never a bare `DELETE FROM events`. Look at the data before changing the scoring, then check with `npm run balance` and `npm test`.
 - Board id `grid-works` (points, higher is better: the level's points, scaled by speed, less a little for hints). Never change it or how a puzzle scores without asking Tim: see the playbook.
-- The gift is signed "Love from Tim, Mel, Faith & Blake" (`public/js/gift.js`).
+- The gift is signed "Love from Tim, Mel, Faith & Blake" (`public/js/gift.js`). The card always opens it; without the card, from Christmas Day, it shows only when the phone is signed in to the board as Heidi (`isOwner`).

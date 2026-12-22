@@ -1700,8 +1700,8 @@ function setupFamily(autoPrompt) {
         if (handoffParam) p.set('famhandoff', handoffParam);
         history.replaceState(null, '', `${location.pathname}?${p}`);
       }
-      return Family.init({ game: 'grid-works', mount: $('family-slot'), autoPrompt, onChange: offerHandoff })
-        .finally(() => { tidyUrl(); refreshInstallAddress(); offerHandoff(); afterStart(); });
+      return Family.init({ game: 'grid-works', mount: $('family-slot'), autoPrompt, onChange: () => { offerHandoff(); offerGift(); } })
+        .finally(() => { tidyUrl(); refreshInstallAddress(); offerHandoff(); if (!offerGift()) afterStart(); });
     })
     .catch(() => { Family = null; tidyUrl(); refreshInstallAddress(); afterStart(); });
 }
@@ -1720,8 +1720,10 @@ function submitFamilyScore(score, work, newBest) {
 }
 
 // --- Christmas gift -------------------------------------------------------------------------------
+let giftUp = false;
 function setupGift() {
-  if (!shouldShowGift()) return false;
+  if (giftUp || !shouldShowGift(Family?.player)) return false;
+  giftUp = true;
   const g = $('gift');
   $('gift-heading').textContent = GIFT.heading;
   for (const line of GIFT.message) $('gift-message').append(el('p', null, line));
@@ -1739,9 +1741,20 @@ function setupGift() {
   });
   $('gift-go').addEventListener('click', () => {
     g.classList.add('hidden');
-    setupFamily(true);
+    if (Family) afterStart(); else setupFamily(true);
   });
   return true;
+}
+
+// Without the card, the present waits until the family board says the owner is playing. It never
+// interrupts a round: if they've already started, it's there next time they open the game.
+function offerGift() {
+  const welcome = $('welcome');
+  const guide = !welcome.classList.contains('hidden');
+  if (guide) welcome.classList.add('hidden'); // the present comes first; the guide is offered after it
+  const shown = screen === 'home' && !modalOpen() && setupGift();
+  if (guide) { if (shown) started = false; else welcome.classList.remove('hidden'); }
+  return shown;
 }
 
 // --- "pop it on your home screen" -------------------------------------------------------------------
