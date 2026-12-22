@@ -45,7 +45,7 @@ npm run icons     # the app icons (Playwright)
 npm run card -- --family CODE   # the Christmas card QR code and insert (card/, git-ignored)
 ```
 
-`?gift` previews the present; `?card` opens it whatever the date; `?notelemetry` turns off the stats for a visit; `?nofamily` skips the scoreboard.
+`?gift` previews the present; `?card` opens it whatever the date (without it, it shows once from 25 December 2026, only on a phone signed in to the family board as Heidi); `?notelemetry` turns off the stats for a visit; `?nofamily` skips the scoreboard.
 
 ## Pilot stats
 

@@ -1,9 +1,11 @@
 // The Christmas gift message. It shows:
 //  - straight away when the game is opened from the card's QR code (?card), whatever the date
-//  - otherwise once per phone, the first time the game is opened on or after GIFT.showFrom
+//  - otherwise once per phone, the first time the game is opened on or after GIFT.showFrom,
+//    and only on the owner's phone: the family board says who is signed in (see isOwner)
 // Preview any time with ?gift (doesn't use it up).
 
 export const GIFT = {
+  owner: 'Heidi', // their name on the family board (unique there; their card's link signs them in as it)
   showFrom: '2026-12-25', // local date
   heading: 'Happy Christmas, Heidi! 🎄',
   message: [
@@ -21,11 +23,16 @@ const PARAMS = new URLSearchParams(location.search);
 export const giftPreview = () => PARAMS.has('gift');
 export const fromCard = () => PARAMS.has('card');
 
-export function shouldShowGift(now = new Date()) {
+/** Is this family-board player (Family.player, or null) the person the present is for? */
+export const isOwner = (player) => (player?.name || '').trim().toLowerCase() === GIFT.owner.toLowerCase();
+
+/** The card always opens the present, even if its sign-in didn't work. Without the card it's the
+ *  owner's alone, so nobody else opening the game at Christmas gets someone else's message. */
+export function shouldShowGift(player = null, now = new Date()) {
   if (giftPreview() || fromCard()) return true;
   try { if (localStorage.getItem(SEEN_KEY) === '1') return false; } catch { /* ignore */ }
   const [y, m, d] = GIFT.showFrom.split('-').map(Number);
-  return now >= new Date(y, m - 1, d);
+  return isOwner(player) && now >= new Date(y, m - 1, d);
 }
 
 export function markGiftSeen() {
