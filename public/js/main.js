@@ -1462,7 +1462,9 @@ function coachStep(n) {
   t.step = n;
   const s = (t.steps || STEPS)[n];
   // Ziggy shows you round
-  say('ziggy', s.keep ? `${$('say-text').textContent} ${s.text}` : s.text, { coach: !s.keep, next: s.next });
+  // (keep: carry on from the hint that's showing, without its link and its own "Tap Hint")
+  const hint = s.keep ? $('say-text').firstChild?.textContent.replace(/\s*Tap Hint to see why\.\s*$/, '') : '';
+  say('ziggy', hint ? `${hint} ${s.text}` : s.text, { coach: !s.keep, next: s.next });
   t.glow = s.glow ?? -1;
   t.glows = s.glows || (t.glow >= 0 ? [t.glow] : []);
   t.hl = s.hl || [];
@@ -1525,7 +1527,7 @@ function finishTutorial() {
 $('coach-skip').onclick = () => {
   if (G?.tutorial?.lesson) { endLesson(true); return; }
   store.markInducted(); tel.log('guide', { step: 'skip', at: G?.tutorial?.step }); G = null; show('home'); };
-$('fin-home').onclick = () => { G = null; show('home'); };
+$('fin-home').onclick = () => { G = null; show('home'); installTipIfDue(); };
 
 // --- buttons, menus, settings -------------------------------------------------------------------
 $('btn-back').onclick = () => {
@@ -1673,11 +1675,18 @@ const isPhone = () => isIOS() || /Android/.test(navigator.userAgent);
 // The tip is for someone who has seen the game and wants it on their phone, so it comes after
 // their first finished round, once, and not at all in an installed copy or on a computer.
 const TIP_KEY = 'gw.installTip';
+let tipDue = false;
 function installTipAfterFirstRound() {
   try { if (localStorage.getItem(TIP_KEY) === '1') return; } catch { return; }
   if (isInstalled() || !isPhone()) return;
+  tipDue = true;
+}
+/** Shown once they've looked at the painting and tapped Lovely, never over it. */
+function installTipIfDue() {
+  if (!tipDue) return;
+  tipDue = false;
   try { localStorage.setItem(TIP_KEY, '1'); } catch { /* ignore */ }
-  setTimeout(() => { if (!$('finish').classList.contains('hidden')) installTip(() => {}); }, 2500);
+  installTip(() => {});
 }
 function offerHandoff() {
   if (!Family?.player || isInstalled() || !isIOS()) return;
